@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   readKey, writeKey, readCache, writeCache, loadAll, addQuestion, updateQuestion, reviewInsight, importTalk,
-  hasRecord, profileText, shukatsuPrompt, SHUKATSU_MODES,
+  hasRecord, profileText, shukatsuPrompt, SHUKATSU_MODES, saveProfile, profileFor,
 } from '../lib/jibun.js';
 import { sessionPrompt, readSession, writeSession } from '../lib/jibunSession.js';
 import { html, ThemeChips } from './jibunParts.js';
@@ -257,9 +257,22 @@ export function JibunView({ onToast, questionDraft, onQuestionDraftConsumed, key
     }
   }
 
+  async function saveGenzaichi(theme, body) {
+    if (offline) { toast('つながっていないので保存できません'); return false; }
+    try {
+      const r = await saveProfile(theme, body);
+      patchData((d) => ({ ...d, profile: [...(d.profile || []).filter((x) => x.theme !== theme), r] }));
+      toast('現在地を保存しました');
+      return true;
+    } catch (e) {
+      toast('保存できませんでした');
+      return false;
+    }
+  }
+
   function shukatsu(mode) {
     const label = (SHUKATSU_MODES.find((m) => m.key === mode) || {}).label || '';
-    openAi('chatgpt', shukatsuPrompt(data.insights, data.talks, mode), toast, `「${label}」の頼み文をコピーしました`);
+    openAi('chatgpt', shukatsuPrompt(data.insights, data.talks, mode, profileFor(data, 'キャリア')), toast, `「${label}」の頼み文をコピーしました`);
   }
 
   async function copyProfile() {
@@ -324,6 +337,7 @@ export function JibunView({ onToast, questionDraft, onQuestionDraftConsumed, key
                 onAddGap=${(text) => add(text, 'キャリア')}
                 onShukatsu=${shukatsu}
                 onCopy=${copyProfile}
+                onSaveProfile=${saveGenzaichi}
               />`}
         </div>
         ${section === 'questions' && data && html`

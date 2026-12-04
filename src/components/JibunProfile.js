@@ -1,7 +1,62 @@
 // 「じぶん像」: 今の考えを、就活で聞かれる形に並べたもの(旧「気づき」もここ)
 import React, { useState } from 'react';
-import { profileOf, gapsOf, GAP_QUESTIONS, SHUKATSU_MODES } from '../lib/jibun.js';
+import { profileOf, gapsOf, GAP_QUESTIONS, SHUKATSU_MODES, THEMES, profileFor, daysSince, STALE_DAYS } from '../lib/jibun.js';
+import { GENZAICHI_LABEL, GENZAICHI_HINT } from '../lib/jibunSession.js';
 import { html, ThemeLabel, Certainty } from './jibunParts.js';
+
+// 「いつ更新したか」の短い言い方
+export function ageLabel(iso) {
+  const d = daysSince(iso);
+  if (d === null) return '';
+  if (d <= 0) return '今日更新';
+  if (d < 31) return `${d}日前に更新`;
+  return `${Math.floor(d / 30)}か月前に更新`;
+}
+export const isStale = (p) => !!p.body.trim() && (daysSince(p.updated_at) ?? 0) >= STALE_DAYS;
+
+// わたしの現在地(テーマごと)。AIに話しかけるときの指示文は、毎回ここから組み立てる
+function Genzaichi({ p, onSave }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(p.body);
+  const [busy, setBusy] = useState(false);
+  const stale = isStale(p);
+  async function save() {
+    setBusy(true);
+    const ok = await onSave(p.theme, text.trim());
+    setBusy(false);
+    if (ok) setEditing(false);
+  }
+  return html`
+    <div class="jibun-now">
+      <div class="jibun-now__head">
+        <span><${ThemeLabel} theme=${p.theme} />${GENZAICHI_LABEL[p.theme]}</span>
+        ${!editing && html`<button class="jibun-btn jibun-btn--ghost jibun-btn--small" onClick=${() => { setText(p.body); setEditing(true); }}>${p.body.trim() ? '直す' : '書く'}</button>`}
+      </div>
+      ${editing ? html`
+        <textarea class="jibun-sheet__text jibun-now__text" placeholder=${GENZAICHI_HINT[p.theme]} value=${text} onInput=${(e) => setText(e.target.value)}></textarea>
+        <div class="jibun-row jibun-row--end">
+          <button class="jibun-btn jibun-btn--plain" onClick=${() => setEditing(false)}>やめる</button>
+          <button class="jibun-btn" disabled=${busy} onClick=${save}>保存</button>
+        </div>
+      ` : p.body.trim() ? html`
+        <div class="jibun-now__body">${p.body.trim()}</div>
+        <div class=${`jibun-meta${stale ? ' jibun-now__stale' : ''}`}>${ageLabel(p.updated_at)}${stale ? '。古くなっていませんか?' : ''}</div>
+      ` : html`<div class="jibun-meta">まだ書いていません(${GENZAICHI_HINT[p.theme]})</div>`}
+    </div>
+  `;
+}
+
+function GenzaichiList({ data, theme, onSave }) {
+  const list = THEMES.map((t) => profileFor(data, t.name)).filter((p) => !theme || p.theme === theme);
+  const stale = list.filter(isStale).length;
+  return html`
+    <details class="jibun-fold" open=${!!theme || stale > 0}>
+      <summary>わたしの現在地${stale ? `(${stale}つ見直し時)` : ''}</summary>
+      <p class="jibun-hint">AIに話しかけるとき、問いのテーマの分だけ指示文に入ります。節目で直してね。</p>
+      ${list.map((p) => html`<${Genzaichi} key=${p.theme + (p.updated_at || '')} p=${p} onSave=${onSave} />`)}
+    </details>
+  `;
+}
 
 function Group({ g }) {
   const [all, setAll] = useState(false);
@@ -19,12 +74,13 @@ function Group({ g }) {
   `;
 }
 
-export function Profile({ data, filter, onAddGap, onShukatsu, onCopy }) {
+export function Profile({ data, filter, onAddGap, onShukatsu, onCopy, onSaveProfile }) {
   const theme = filter === 'すべて' ? null : filter;
   const groups = profileOf(data.insights, { theme }).filter((g) => g.items.length);
   const gaps = !theme || theme === 'キャリア' ? gapsOf(data.insights) : [];
   const stock = new Set(data.questions.map((q) => q.question));
   return html`
+    <${GenzaichiList} data=${data} theme=${theme} onSave=${onSaveProfile} />
     ${groups.length === 0 ? html`<div class="jibun-empty">まだ気づきがありません。<br />問いについて話すと、ここに「じぶん像」ができていきます。</div>`
       : groups.map((g) => html`<${Group} key=${g.title} g=${g} />`)}
     ${(!theme || theme === 'キャリア') && html`

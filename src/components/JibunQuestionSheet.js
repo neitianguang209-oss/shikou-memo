@@ -1,8 +1,9 @@
 // 問いを開いたカード。今の仮説 → 20分で掘る が主役で、くわしい中身は折りたたむ
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CERTAINTY, shortDate } from '../lib/jibun.js';
-import { LENSES, stageOf, talksOf, relatedFor, keywordsOf, thisMonth, addMonth, monthLabel } from '../lib/jibunSession.js';
+import { CERTAINTY, shortDate, profileFor } from '../lib/jibun.js';
+import { LENSES, stageOf, talksOf, relatedFor, keywordsOf, thisMonth, addMonth, monthLabel, GENZAICHI_LABEL } from '../lib/jibunSession.js';
+import { ageLabel, isStale } from './JibunProfile.js';
 import { html, ThemeLabel, ThemeChips, Certainty, Sheet } from './jibunParts.js';
 
 const AI_STORE = 'jibun-note:ai';
@@ -118,6 +119,7 @@ export function QuestionSheet({ q, data, onClose, onSave, onStart, onPaste, onOp
   const [words, setWords] = useState(null);
   const talks = talksOf(q, data.talks);
   const rel = relatedFor(q, data);
+  const now = profileFor(data, q.theme);
   const usedLens = new Set(talks.map((t) => t.lens).filter(Boolean));
   const stage = stageOf(q, data.talks);
   const nextMonth = addMonth(thisMonth(), 1);
@@ -195,7 +197,10 @@ export function QuestionSheet({ q, data, onClose, onSave, onStart, onPaste, onOp
       </details>
 
       <details class="jibun-fold">
-        <summary>一緒に渡す自分の情報(${rel.insights.length + rel.episodes.length}件)</summary>
+        <summary>一緒に渡す自分の情報(${rel.insights.length + rel.episodes.length}件)${isStale(now) ? ' ・現在地が古いかも' : ''}</summary>
+        ${now.body.trim() ? html`
+          <div class="jibun-log"><span class=${`jibun-meta${isStale(now) ? ' jibun-now__stale' : ''}`}>${GENZAICHI_LABEL[q.theme]} ・ ${ageLabel(now.updated_at)}</span><span class="jibun-now__body">${now.body.trim()}</span></div>
+        ` : html`<div class="jibun-log"><span class="jibun-meta">${GENZAICHI_LABEL[q.theme] || '現在地'}</span><span>まだ書いていません(「じぶん像」で書けます)</span></div>`}
         ${rel.insights.map((i) => html`<div key=${i.id} class="jibun-log"><span class="jibun-meta">${i.theme} ・ ${i.kind}</span><span>${i.statement}</span></div>`)}
         ${rel.episodes.map((e, n) => html`<div key=${'e' + n} class="jibun-log"><span class="jibun-meta">出来事 ・ ${shortDate(e.on)}</span><span>${e.text}</span></div>`)}
         <div class="jibun-meta jibun-meta--gap">関連ワード(読点で区切る。合う情報が変わります)</div>

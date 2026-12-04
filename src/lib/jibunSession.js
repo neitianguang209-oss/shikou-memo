@@ -1,5 +1,20 @@
 // 20分セッション(進め方の指示文・関連する自分の情報・タイマー)と、振り返りのまとめ方。
-import { CERTAINTY, RECORD_START, RECORD_END, shortId, similarity } from './jibun.js';
+import { CERTAINTY, RECORD_START, RECORD_END, shortId, similarity, profileFor, dayOf } from './jibun.js';
+
+// テーマごとの「現在地」の見出し(指示文と画面で使う)
+export const GENZAICHI_LABEL = {
+  'キャリア': '私の就活の現在地',
+  '恋愛・人間関係': '私の人間関係の背景',
+  '人生観': '私の優先順位・大事にしていること',
+  '日々の気持ち': '私の最近の状況',
+};
+// 書くときのヒント
+export const GENZAICHI_HINT = {
+  'キャリア': '例: 何卒か・志望(第一・次)・内定や選考の状況',
+  '恋愛・人間関係': '例: 大事にしている関係・最近あった出来事や背景',
+  '人生観': '例: 大事なものの優先順位',
+  '日々の気持ち': '例: 最近の生活・忙しさ・気になっていること',
+};
 
 // ---- 日付 ----
 export function today() {
@@ -47,38 +62,50 @@ export function keywordsOf(q) {
   return (q.keywords && q.keywords.length) ? q.keywords : autoKeywords(q.question);
 }
 
+// 指示文に入れる量(盛りすぎない。その問いに要る分だけ)
+const MAX_INSIGHTS = 5;
+const MAX_EPISODES = 3;
+
 export function relatedFor(q, data) {
   const words = [...new Set([...keywordsOf(q), ...autoKeywords(q.question + ' ' + (q.hypothesis || ''))])];
   const base = q.question + (q.hypothesis || '');
-  // 就活(キャリア)の問いには、恋愛の話は混ぜない
-  const allowed = (theme) => !(q.theme === 'キャリア' && theme === '恋愛・人間関係');
+  const same = (theme) => theme === q.theme;
   const rate = (text, theme) => {
     const hit = words.filter((w) => text.includes(w)).length;
     const sim = similarity(base, text);
-    return { ok: hit > 0 || sim >= 0.12, score: hit + sim * 3 + (theme === q.theme ? 0.35 : 0) };
+    return { hit, ok: hit > 0 || sim >= 0.12, score: hit + sim * 3 + (same(theme) ? 0.35 : 0) };
   };
   const rank = (list, textOf) => list
     .map((x) => ({ x, ...rate(textOf(x), x.theme) }))
     .sort((a, b) => b.score - a.score);
 
-  const cur = (data.insights || []).filter((i) => (i.status === '今の考え' || i.status === '未解決') && allowed(i.theme));
-  const ranked = rank(cur, (i) => i.statement);
-  let insights = ranked.filter((r) => r.ok).slice(0, 8).map((r) => r.x);
-  if (insights.length < 4) {
-    const more = cur.filter((i) => i.theme === q.theme && !insights.includes(i))
+  // 今の考えだけ(変化した・卒業した古い考えや、未解決は混ぜない)
+  const cur = (data.insights || []).filter((i) => i.status === '今の考え');
+  // 同じテーマから関係の深い順。足りなければ同じテーマの確かなものを足す
+  const mine = rank(cur.filter((i) => same(i.theme)), (i) => i.statement);
+  let insights = mine.filter((r) => r.ok).slice(0, MAX_INSIGHTS).map((r) => r.x);
+  if (insights.length < 3) {
+    const more = mine.map((r) => r.x).filter((i) => !insights.includes(i))
       .sort((a, b) => (b.confidence || 1) - (a.confidence || 1));
-    insights = [...insights, ...more.slice(0, 5 - insights.length)];
+    insights = [...insights, ...more.slice(0, 3 - insights.length)];
+  }
+  // ほかのテーマは、言葉が2つ以上重なるほど近いものを1件だけ(キャリアの問いに恋愛の話は入れない)
+  if (insights.length < MAX_INSIGHTS) {
+    const cross = rank(cur.filter((i) => !same(i.theme) && !(q.theme === 'キャリア' && i.theme === '恋愛・人間関係')), (i) => i.statement)
+      .find((r) => r.hit >= 2);
+    if (cross) insights.push(cross.x);
   }
 
+  // 出来事も同じテーマ(またはこの問いで話したもの)だけ
   const eps = (data.talks || [])
-    .filter((t) => allowed(t.theme))
+    .filter((t) => same(t.theme) || t.question_id === q.id)
     .map((t) => ({ theme: t.theme, on: t.talked_on, mine: t.question_id === q.id, text: t.evidence || t.new_material || '' }))
     .filter((e) => e.text);
   const episodes = rank(eps, (e) => e.text).filter((r) => r.ok || r.x.mine)
     .sort((a, b) => Number(b.x.mine) - Number(a.x.mine) || b.score - a.score)
-    .slice(0, 4).map((r) => r.x);
+    .slice(0, MAX_EPISODES).map((r) => r.x);
 
-  const others = (data.questions || []).filter((o) => o.id !== q.id && o.status !== '違和感' && allowed(o.theme));
+  const others = (data.questions || []).filter((o) => o.id !== q.id && o.status !== '違和感' && same(o.theme));
   const questions = rank(others, (o) => o.question + (o.hypothesis || '')).filter((r) => r.ok)
     .sort((a, b) => b.score - a.score || Number(!!b.x.hypothesis) - Number(!!a.x.hypothesis))
     .slice(0, 3).map((r) => r.x);
@@ -117,6 +144,12 @@ export function sessionPrompt(q, data, { lens, ai } = {}) {
   if (last && last.next_question) lines.push(`■ 前回「次に掘る」と決めたこと: ${clip(last.next_question, 100)}`);
   if (paused) lines.push(`■ 前回は途中: ${clip(paused.summary || paused.headline, 200)} / 次に聞くこと: ${clip(paused.resume_note, 80) || 'なし'}`);
   if (lens) lines.push(`■ 今回のレンズ「${lens}」: ${LENS_HINT[lens]}`);
+  const now = profileFor(data, q.theme);
+  if (now.body.trim()) {
+    lines.push('', `■ ${GENZAICHI_LABEL[q.theme] || '私の現在地'}(${dayOf(now.updated_at)} 時点)`);
+    now.body.trim().split('\n').map((l) => l.trim()).filter(Boolean)
+      .forEach((l) => lines.push(/^[-・]/.test(l) ? `- ${l.replace(/^[-・]\s*/, '')}` : `- ${l}`));
+  }
   if (rel.insights.length) {
     lines.push('', '■ この問いに関係する、私の今の考え(#は記録に使うid)');
     rel.insights.forEach((i) => lines.push(`- #${shortId(i.id)} [${i.kind}] ${clip(i.statement, 80)}`));

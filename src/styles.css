@@ -2789,3 +2789,11 @@ button.jibun-today .jibun-today__q { margin: 2px 0 0; }
 .jibun-inv__q { margin: 8px 0 0; font-size: 16px; line-height: 1.6; }
 
 .jibun-alert { margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--accent-soft); font-size: 13px; font-weight: 700; }
+
+/* じぶん像: わたしの現在地(テーマごと。AIへの指示文の元) */
+.jibun-now { padding: 10px 2px; border-bottom: 1px solid var(--divider); }
+.jibun-now:last-child { border-bottom: none; }
+.jibun-now__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+.jibun-now__body { white-space: pre-wrap; font-size: 14px; line-height: 1.7; color: var(--text); }
+.jibun-now__text { min-height: 7em; }
+.jibun-now__stale { color: var(--sun, #C0675B); font-weight: 600; }

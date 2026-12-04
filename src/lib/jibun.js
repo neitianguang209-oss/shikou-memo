@@ -90,6 +90,32 @@ export function updateQuestion(id, patch) {
   return api('update_question', { id, ...patch });
 }
 
+// ---- わたしの現在地(テーマごとに1つ。指示文は作るたびにここから組み立てる) ----
+export const STALE_DAYS = 60; // これより古いと「見直しませんか」を出す
+
+export function saveProfile(theme, body) {
+  return api('save_profile', { theme, body });
+}
+
+// テーマの現在地 { theme, body, updated_at }。無ければ空
+export function profileFor(data, theme) {
+  const p = ((data && data.profile) || []).find((x) => x.theme === theme);
+  return p || { theme, body: '', updated_at: null };
+}
+
+// 更新からの日数(更新日が無ければ null)
+export function daysSince(iso) {
+  if (!iso) return null;
+  return Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+}
+
+// '2026-12-04T…' → '2026-12-04'(日本時間)
+export function dayOf(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export const RECORD_START = '【じぶんトークの記録】';
 export const RECORD_END = '【ここまで】';
 
@@ -353,14 +379,17 @@ export const SHUKATSU_MODES = [
   { key: 'axis', label: '軸を言葉にする', ask: '上のじぶん像から、企業選びの軸を3つの短い言葉にまとめて、それぞれ「なぜそう思うか(私の経験から)」を1文添えて。矛盾しているところがあれば指摘して、どっちが本当か私に質問して。' },
 ];
 
-export function shukatsuPrompt(insights, talks, mode) {
+export function shukatsuPrompt(insights, talks, mode, profile) {
   const m = SHUKATSU_MODES.find((x) => x.key === mode) || SHUKATSU_MODES[0];
+  const now = profile && profile.body.trim()
+    ? `■ 私の就活の現在地(${dayOf(profile.updated_at)} 時点)\n${profile.body.trim()}\n\n` : '';
   const eps = (talks || []).filter((t) => t.theme === 'キャリア' && t.new_material).slice(0, 6)
     .map((t) => `- ${t.new_material}`).join('\n');
   const words = (talks || []).filter((t) => t.theme === 'キャリア').flatMap((t) => t.quotes || []).slice(0, 8)
     .map((q) => `「${q}」`).join('');
-  return `私は就活中の大学生です。下は、これまで自分と対話して分かった「じぶん像」です((仮)は仮説、(確信)は何度も確かめたもの)。日本語で、短めに返してください。
+  return `私は就活中の大学生です。日本語で、短めに返してください。
 
+${now}■ これまで自分と対話して分かった「じぶん像」((仮)は仮説、(確信)は何度も確かめたもの)
 ${profileText(insights, { careerOnly: true }) || '(まだ少ない)'}
 ${eps ? `\n■ これまでに出たエピソード\n${eps}\n` : ''}${words ? `\n■ 私がよく使う言葉\n${words}\n` : ''}
 ■ お願い
