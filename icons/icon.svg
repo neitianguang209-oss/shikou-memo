@@ -1,20 +1,32 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <!-- 思考メモ: くすんだばら色の地に、えんぴつを添えた生成りのノートをひとつ -->
+  <!-- shikou-memo: 手描き線画(生成りの地に、ゆらいだ墨の線) -->
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dcb4b0"/><stop offset="1" stop-color="#ad7a78"/></linearGradient>
-    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffaf1"/><stop offset="1" stop-color="#f2e8d7"/></linearGradient>
-    <filter id="sh" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur in="SourceAlpha" stdDeviation="22"/><feOffset dy="22"/><feComponentTransfer><feFuncA type="linear" slope=".24"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="wob" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency=".012" numOctaves="2" seed="3"/>
+      <feDisplacementMap in="SourceGraphic" scale="16" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <filter id="wob2" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency=".02" numOctaves="2" seed="11"/>
+      <feDisplacementMap in="SourceGraphic" scale="12" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
   </defs>
-  <rect width="1024" height="1024" fill="url(#bg)"/>
-  <g filter="url(#sh)"><rect x="300" y="240" width="420" height="540" rx="44" fill="url(#paper)"/></g>
-  <rect x="300" y="240" width="74" height="540" rx="36" fill="#c98f8b" opacity=".55"/>
-  <g stroke="#e0cfc4" stroke-width="14" stroke-linecap="round"><path d="M420 360H660"/><path d="M420 440H660"/><path d="M420 520H600"/><path d="M420 600H560"/></g>
-  <g transform="translate(640,620) rotate(40)" filter="url(#sh)">
-    <rect x="-30" y="-250" width="60" height="300" fill="#e9b85c"/>
-    <rect x="-30" y="-250" width="20" height="300" fill="#f3cd7f"/>
-    <rect x="-30" y="-300" width="60" height="56" rx="14" fill="#e79c98"/>
-    <rect x="-32" y="-262" width="64" height="26" fill="#c9c1b4"/>
-    <path d="M-30 50 L0 130 L30 50 Z" fill="#f1d9b4"/>
-    <path d="M-11 100 L0 130 L11 100 Z" fill="#4e4440"/>
+  <rect width="1024" height="1024" fill="#faf7f1"/>
+  <g stroke-linecap="round" stroke-linejoin="round" transform="translate(512 512) scale(.86) translate(-512 -512)">
+    <g filter="url(#wob)"><g>
+      <g fill="#faf7f1" stroke="#7b706a" stroke-width="26"><rect x="290" y="240" width="420" height="550" rx="70"/></g>
+      <g fill="none" stroke="#7b706a" stroke-width="20"><path d="M390 370H610 M390 460H610 M390 550H540"/></g>
+      <g fill="#7b706a"><circle cx="290" cy="340" r="22"/><circle cx="290" cy="460" r="22"/><circle cx="290" cy="580" r="22"/><circle cx="290" cy="700" r="22"/></g>
+      <g fill="#faf7f1" stroke="#7b706a" stroke-width="26"><g transform="translate(650,610) rotate(40)"><rect x="-42" y="-280" width="84" height="320" rx="20"/></g></g>
+      <g fill="#faf7f1" stroke="#7b706a" stroke-width="26"><g transform="translate(650,610) rotate(40)"><rect x="-42" y="-340" width="84" height="80" rx="30"/></g></g>
+      <g fill="#faf7f1" stroke="#7b706a" stroke-width="26"><g transform="translate(650,610) rotate(40)"><path d="M-42 34 L0 130 L42 34 Z"/></g></g>
+    </g></g>
+    <g filter="url(#wob2)" opacity=".35" style="mix-blend-mode:multiply"><g>
+      <g fill="#faf7f1" stroke="#7b706a" stroke-width="26"><rect x="290" y="240" width="420" height="550" rx="70"/></g>
+      <g fill="none" stroke="#7b706a" stroke-width="20"><path d="M390 370H610 M390 460H610 M390 550H540"/></g>
+      <g fill="#7b706a"><circle cx="290" cy="340" r="22"/><circle cx="290" cy="460" r="22"/><circle cx="290" cy="580" r="22"/><circle cx="290" cy="700" r="22"/></g>
+      <g fill="#faf7f1" stroke="#7b706a" stroke-width="26"><g transform="translate(650,610) rotate(40)"><rect x="-42" y="-280" width="84" height="320" rx="20"/></g></g>
+      <g fill="#faf7f1" stroke="#7b706a" stroke-width="26"><g transform="translate(650,610) rotate(40)"><rect x="-42" y="-340" width="84" height="80" rx="30"/></g></g>
+      <g fill="#faf7f1" stroke="#7b706a" stroke-width="26"><g transform="translate(650,610) rotate(40)"><path d="M-42 34 L0 130 L42 34 Z"/></g></g>
+    </g></g>
   </g>
 </svg>

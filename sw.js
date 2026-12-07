@@ -1,4 +1,4 @@
-const CACHE_NAME = 'shikou-memo-v34';
+const CACHE_NAME = 'shikou-memo-v35';
 // self.registration.scope 基準の相対パス（サブパス配信のGitHub Pages等でも動くように）
 const APP_SHELL = [
   './',
@@ -38,9 +38,9 @@ const APP_SHELL = [
   './src/components/TagEditorModal.js',
   './src/components/ActionSheet.js',
   './src/components/ConfirmDialog.js',
-  './icons/icon-192.png?v=4',
-  './icons/icon-512.png?v=4',
-  './icons/icon-180.png?v=4',
+  './icons/icon-192.png?v=5',
+  './icons/icon-512.png?v=5',
+  './icons/icon-180.png?v=5',
 ].map((p) => new URL(p, self.registration.scope).toString());
 
 const INDEX_URL = new URL('./index.html', self.registration.scope).toString();
