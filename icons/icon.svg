@@ -12,21 +12,23 @@
   </defs>
   <rect width="1024" height="1024" fill="#faf7f1"/>
   <g stroke-linecap="round" stroke-linejoin="round" transform="translate(512 512) scale(.86) translate(-512 -512)">
-    <g filter="url(#wob)"><g>
-      <g fill="#faf7f1" stroke="#7b706a" stroke-width="26"><rect x="290" y="240" width="420" height="550" rx="70"/></g>
-      <g fill="none" stroke="#7b706a" stroke-width="20"><path d="M390 370H610 M390 460H610 M390 550H540"/></g>
-      <g fill="#7b706a"><circle cx="290" cy="340" r="22"/><circle cx="290" cy="460" r="22"/><circle cx="290" cy="580" r="22"/><circle cx="290" cy="700" r="22"/></g>
-      <g fill="#faf7f1" stroke="#7b706a" stroke-width="26"><g transform="translate(650,610) rotate(40)"><rect x="-42" y="-280" width="84" height="320" rx="20"/></g></g>
-      <g fill="#faf7f1" stroke="#7b706a" stroke-width="26"><g transform="translate(650,610) rotate(40)"><rect x="-42" y="-340" width="84" height="80" rx="30"/></g></g>
-      <g fill="#faf7f1" stroke="#7b706a" stroke-width="26"><g transform="translate(650,610) rotate(40)"><path d="M-42 34 L0 130 L42 34 Z"/></g></g>
+    <g filter="url(#wob)"><g transform="translate(512 512) scale(1.12) translate(-510 -530)">
+      <g fill="#faf7f1" stroke="#7b706a" stroke-width="26"><path d="M690 650 L770 742 L620 690 Z"/></g>
+      <g fill="#faf7f1" stroke="#7b706a" stroke-width="26"><ellipse cx="620" cy="570" rx="180" ry="140"/></g>
+      <g fill="none" stroke="#7b706a" stroke-width="20"><path d="M748 500 Q772 548 756 600"/></g>
+      <g fill="#faf7f1" stroke="#7b706a" stroke-width="26"><path d="M352 600 L330 700 L440 600 Z"/></g>
+      <g fill="#faf7f1" stroke="#7b706a" stroke-width="26"><rect x="250" y="320" width="400" height="290" rx="26"/></g>
+      <g fill="none" stroke="#7b706a" stroke-width="20"><path d="M300 420 V372 H348"/></g>
+      <g fill="#7b706a"><circle cx="360" cy="478" r="17"/><circle cx="420" cy="478" r="17"/><circle cx="480" cy="478" r="17"/><circle cx="540" cy="478" r="17"/></g>
     </g></g>
-    <g filter="url(#wob2)" opacity=".35" style="mix-blend-mode:multiply"><g>
-      <g fill="#faf7f1" stroke="#7b706a" stroke-width="26"><rect x="290" y="240" width="420" height="550" rx="70"/></g>
-      <g fill="none" stroke="#7b706a" stroke-width="20"><path d="M390 370H610 M390 460H610 M390 550H540"/></g>
-      <g fill="#7b706a"><circle cx="290" cy="340" r="22"/><circle cx="290" cy="460" r="22"/><circle cx="290" cy="580" r="22"/><circle cx="290" cy="700" r="22"/></g>
-      <g fill="#faf7f1" stroke="#7b706a" stroke-width="26"><g transform="translate(650,610) rotate(40)"><rect x="-42" y="-280" width="84" height="320" rx="20"/></g></g>
-      <g fill="#faf7f1" stroke="#7b706a" stroke-width="26"><g transform="translate(650,610) rotate(40)"><rect x="-42" y="-340" width="84" height="80" rx="30"/></g></g>
-      <g fill="#faf7f1" stroke="#7b706a" stroke-width="26"><g transform="translate(650,610) rotate(40)"><path d="M-42 34 L0 130 L42 34 Z"/></g></g>
+    <g filter="url(#wob2)" opacity=".35" style="mix-blend-mode:multiply"><g transform="translate(512 512) scale(1.12) translate(-510 -530)">
+      <g fill="#faf7f1" stroke="#7b706a" stroke-width="26"><path d="M690 650 L770 742 L620 690 Z"/></g>
+      <g fill="#faf7f1" stroke="#7b706a" stroke-width="26"><ellipse cx="620" cy="570" rx="180" ry="140"/></g>
+      <g fill="none" stroke="#7b706a" stroke-width="20"><path d="M748 500 Q772 548 756 600"/></g>
+      <g fill="#faf7f1" stroke="#7b706a" stroke-width="26"><path d="M352 600 L330 700 L440 600 Z"/></g>
+      <g fill="#faf7f1" stroke="#7b706a" stroke-width="26"><rect x="250" y="320" width="400" height="290" rx="26"/></g>
+      <g fill="none" stroke="#7b706a" stroke-width="20"><path d="M300 420 V372 H348"/></g>
+      <g fill="#7b706a"><circle cx="360" cy="478" r="17"/><circle cx="420" cy="478" r="17"/><circle cx="480" cy="478" r="17"/><circle cx="540" cy="478" r="17"/></g>
     </g></g>
   </g>
 </svg>
