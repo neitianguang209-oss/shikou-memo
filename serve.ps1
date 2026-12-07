@@ -2,7 +2,7 @@
 # 使い方:  powershell -ExecutionPolicy Bypass -File serve.ps1
 # ブラウザで http://localhost:5504 を開く
 # 同じWi-Fi内のスマホからは http://<このPCのLAN IP>:5504 でアクセス可能
-$port = 5504
+param([int]$port = 5504)
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 
 $lanIp = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object {

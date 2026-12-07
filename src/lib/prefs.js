@@ -42,3 +42,12 @@ export function writeAccent(key) {
   applyAccent(key);
   try { localStorage.setItem(ACCENT_KEY, key); } catch (e) { /* 覚えられなくても今回は切り替わる */ }
 }
+
+// 開いたら(しばらく離れてから戻ったときも)すぐ入力画面を出すか。初期はオン
+const QUICK_OPEN_KEY = 'shikou-memo:quickOpen';
+export function readQuickOpen() {
+  try { return localStorage.getItem(QUICK_OPEN_KEY) !== '0'; } catch (e) { return true; }
+}
+export function writeQuickOpen(on) {
+  try { localStorage.setItem(QUICK_OPEN_KEY, on ? '1' : '0'); } catch (e) { /* 今回だけ切り替わる */ }
+}

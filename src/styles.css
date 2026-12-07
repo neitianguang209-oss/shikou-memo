@@ -114,7 +114,7 @@ input:focus-visible {
   justify-content: space-around;
   background: var(--bg-top);
   border-top: 1px solid var(--divider);
-  padding: 6px 12px calc(6px + env(safe-area-inset-bottom));
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
   flex-shrink: 0;
 }
 
@@ -124,8 +124,9 @@ input:focus-visible {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  min-width: 64px;
-  padding: 6px 14px 4px;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 6px 0 4px;
   border-radius: 14px;
   color: var(--text-sub);
   font-size: 10px;
@@ -141,7 +142,7 @@ input:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 52px;
+  width: 48px;
   height: 30px;
   border-radius: 999px;
 }
@@ -2797,3 +2798,202 @@ button.jibun-today .jibun-today__q { margin: 2px 0 0; }
 .jibun-now__body { white-space: pre-wrap; font-size: 14px; line-height: 1.7; color: var(--text); }
 .jibun-now__text { min-height: 7em; }
 .jibun-now__stale { color: var(--sun, #C0675B); font-weight: 600; }
+
+
+/* ==== v3.2 書く手間を減らす ==== */
+
+/* 下のナビの真ん中「書く」。どのタブからでも1回で入力画面 */
+.bottom-nav__write {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 0 0 4px;
+  font-size: 10px;
+  line-height: 1.2;
+  font-weight: 700;
+  color: var(--accent);
+}
+.bottom-nav__write-btn {
+  width: 52px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 35%, transparent);
+  transition: transform 0.15s ease;
+}
+.bottom-nav__write:active .bottom-nav__write-btn { transform: scale(0.93); }
+.bottom-nav__write-btn svg { width: 22px; height: 22px; }
+
+/* お知らせに「元に戻す」 */
+.toast--action {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 6px 6px 16px;
+}
+.toast__action {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* メモが無い日の「書く」 */
+.home__empty-write {
+  margin-top: 12px;
+  padding: 8px 22px;
+  border-radius: 999px;
+  border: 1.5px solid var(--accent);
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 700;
+  background: var(--bubble);
+}
+
+/* 1か月前・1年前のきょう */
+.memories {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0 14px;
+}
+.memories__item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--bubble);
+  border: 1px dashed color-mix(in srgb, var(--accent) 45%, var(--divider));
+  text-align: left;
+}
+.memories__label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  display: flex;
+  gap: 8px;
+}
+.memories__count { color: var(--text-sub); font-weight: 600; }
+.memories__line {
+  font-size: 14px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+/* 前・次にメモがある日へ(空の日を飛ばす) */
+.day-nav {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 18px 0 8px;
+}
+.day-nav__btn {
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: var(--bubble);
+  color: var(--text-sub);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: var(--shadow-soft);
+  white-space: nowrap;
+}
+.day-nav__btn:active { background: var(--accent-soft); }
+
+/* 入力画面: 日時を押すと日付を変えられる */
+.input-sheet__datetime {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 1 auto;
+  margin-right: auto;
+  padding: 6px 8px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.input-sheet__datetime:active { background: var(--bg-notes); }
+.input-sheet__datetime.is-other-day {
+  color: var(--accent);
+  font-weight: 700;
+  background: var(--accent-soft);
+}
+.input-sheet__date-caret { width: 14px; height: 14px; flex-shrink: 0; }
+.input-sheet__date-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  border: 0;
+  padding: 0;
+  font-size: 16px;
+  cursor: pointer;
+}
+.input-sheet__dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.input-sheet__date-chip {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--divider);
+  color: var(--text-sub);
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--bubble);
+}
+
+/* タグはいつも1行で並べる(開け閉め不要。多いときは横に流す) */
+.input-sheet__tagbar {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  margin: 0 -16px;
+  padding: 2px 16px 4px;
+  -webkit-overflow-scrolling: touch;
+}
+.input-sheet__tagbar::-webkit-scrollbar { display: none; }
+.input-sheet__tagbar .tag-chip { flex-shrink: 0; }
+
+/* 設定のスイッチ */
+.switch {
+  position: relative;
+  width: 50px;
+  height: 30px;
+  border-radius: 999px;
+  background: var(--divider);
+  flex-shrink: 0;
+  transition: background-color 0.2s ease;
+}
+.switch i {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  transition: transform 0.2s ease;
+}
+.switch.is-on { background: var(--accent); }
+.switch.is-on i { transform: translateX(20px); }

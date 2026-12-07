@@ -1,14 +1,10 @@
 import htm from 'htm';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Calendar } from './Calendar.js';
-import { InputSheet, readTagsOpenPref } from './InputSheet.js';
 import { NoteItem } from './NoteItem.js';
 import { ActionSheet } from './ActionSheet.js';
-import { ConfirmDialog } from './ConfirmDialog.js';
 import * as db from '../lib/db.js';
-import { readInbox, addToInbox, removeFromInbox, sourceLabel, draftBody } from '../lib/inbox.js';
-import { readUnsent, writeUnsent, clearUnsent } from '../lib/unsent.js';
-import { getSyncState, syncNow } from '../lib/sync.js';
+import { syncNow } from '../lib/sync.js';
 import { formatDateHeading, todayDateKey, toDateKey, dateKeyToDate } from '../lib/format.js';
 
 const html = htm.bind(React.createElement);
@@ -26,7 +22,19 @@ function syncWaitingText(sync) {
   return '';
 }
 
-export function HomeView({ jump, onJumpConsumed, incomingDraft, onIncomingConsumed, onToast, dataVersion, sync, noteStyle, onMakeQuestion }) {
+// 1か月前・1年前の同じ日('YYYY-MM-DD')。その月に同じ日が無いときは null
+function sameDayAgo(dateKey, months) {
+  const d = dateKeyToDate(dateKey);
+  const t = new Date(d.getFullYear(), d.getMonth() - months, d.getDate());
+  return t.getDate() === d.getDate() ? toDateKey(t) : null;
+}
+
+function firstLine(body, max = 42) {
+  const line = (body || '').split('\n').find((l) => l.trim()) || '';
+  return line.length > max ? `${line.slice(0, max)}…` : line;
+}
+
+export function HomeView({ jump, onJumpConsumed, onToast, dataVersion, onChanged, sync, noteStyle, tags, drafts, onOpenDraft, onWrite, onEdit, onViewDate, onMakeQuestion }) {
   const [selectedDateKey, setSelectedDateKey] = useState(todayDateKey());
   const [today, setToday] = useState(todayDateKey());
   const initialDate = new Date();
@@ -34,23 +42,18 @@ export function HomeView({ jump, onJumpConsumed, incomingDraft, onIncomingConsum
   const [calendarExpanded, setCalendarExpanded] = useState(true);
   const [notes, setNotes] = useState([]);
   const [notesLoaded, setNotesLoaded] = useState(false);
-  const [tags, setTags] = useState([]);
   // 日付 → その日のメモの先頭タグ(書いた順。タグなしは null)。カレンダーの色の点に使う
   const [dayTagIds, setDayTagIds] = useState(new Map());
   const [dotsLoaded, setDotsLoaded] = useState(false);
   const [highlightedId, setHighlightedId] = useState(null);
-  const [composer, setComposer] = useState(null); // { mode, dateKey?, note?, initialTagsOpen?, draftId?, draftVia? ... }
   const [actionSheetNote, setActionSheetNote] = useState(null);
-  const [deleteTarget, setDeleteTarget] = useState(null);
-  // 読書メモから届いて、まだ確認していない下書き
-  const [drafts, setDrafts] = useState([]);
+  // 今日を見ているときに出す「1か月前・1年前のきょう」
+  const [memories, setMemories] = useState([]);
   // 月のカレンダーが上に流れて見えなくなったら、週の帯を上に出す
   const [compact, setCompact] = useState(false);
   // メモが少ない日でも、週の帯の位置までスクロールできるだけの高さをメモ欄に持たせる
   const [notesMinHeight, setNotesMinHeight] = useState(0);
   const notesDragRef = useRef(null);
-  const composerRef = useRef(null);
-  composerRef.current = composer;
   const selectedRef = useRef(selectedDateKey);
   selectedRef.current = selectedDateKey;
   const headerRef = useRef(null);
@@ -66,10 +69,6 @@ export function HomeView({ jump, onJumpConsumed, incomingDraft, onIncomingConsum
     const list = await db.getNotesByDateKey(selectedDateKey);
     setNotes(list);
     setNotesLoaded(true);
-  }
-
-  async function reloadTags() {
-    setTags(await db.getAllTags());
   }
 
   async function reloadDots() {
@@ -113,17 +112,47 @@ export function HomeView({ jump, onJumpConsumed, incomingDraft, onIncomingConsum
   }, [selectedDateKey, dataVersion]);
 
   useEffect(() => {
-    reloadTags();
     reloadDots();
   }, [dataVersion]);
 
-  // 読書メモで「日記へ」を押してからこちらに戻ってくる使い方なので、
-  // 起動時だけでなく画面が表に戻るたびに受け取り箱を見に行く。
-  // あわせて、開きっぱなしで日付が変わっていたら「今日」を進める
+  // 見ている日を親に伝える(過去の日を見ながら書くとき、その日に書く近道を出すため)
+  useEffect(() => {
+    onViewDate && onViewDate(selectedDateKey);
+  }, [selectedDateKey]);
+
+  // 前・次に「メモがある日」(空の日を飛ばして行き来する)
+  const { prevKey, nextKey } = useMemo(() => {
+    let prev = null;
+    let next = null;
+    for (const key of dayTagIds.keys()) {
+      if (key < selectedDateKey && (!prev || key > prev)) prev = key;
+      if (key > selectedDateKey && (!next || key < next)) next = key;
+    }
+    return { prevKey: prev, nextKey: next };
+  }, [dayTagIds, selectedDateKey]);
+
+  // 今日を見ているときだけ、1か月前・1年前の同じ日にメモがあれば最初の一行を見せる
+  useEffect(() => {
+    let alive = true;
+    if (selectedDateKey !== today) {
+      setMemories([]);
+      return undefined;
+    }
+    const wanted = [
+      { label: '1か月前のきょう', key: sameDayAgo(today, 1) },
+      { label: '1年前のきょう', key: sameDayAgo(today, 12) },
+    ].filter((m) => m.key && dayTagIds.has(m.key));
+    Promise.all(wanted.map(async (m) => {
+      const list = await db.getNotesByDateKey(m.key);
+      return { ...m, count: list.length, line: list.length ? firstLine(list[0].body) : '' };
+    })).then((list) => { if (alive) setMemories(list.filter((m) => m.count > 0)); });
+    return () => { alive = false; };
+  }, [selectedDateKey, today, dayTagIds]);
+
+  // 開きっぱなしで日付が変わっていたら「今日」を進める
   useEffect(() => {
     function refreshOnReturn() {
       if (document.visibilityState === 'hidden') return;
-      setDrafts(readInbox());
       const nowKey = todayDateKey();
       setToday((prev) => {
         if (prev !== nowKey && selectedRef.current === prev) setSelectedDateKey(nowKey);
@@ -182,20 +211,6 @@ export function HomeView({ jump, onJumpConsumed, incomingDraft, onIncomingConsum
     // ホームタブを行き来するたびに同じ日付へ再ジャンプし続けてしまう
     onJumpConsumed && onJumpConsumed();
   }, [jump && jump.token]);
-
-  // 読書メモの「日記へ」から開かれたら、すぐ今日の入力画面を出す。
-  // 書いている途中なら書きかけを潰さないよう、上のお知らせに置いておく
-  useEffect(() => {
-    if (!incomingDraft) return;
-    onIncomingConsumed && onIncomingConsumed();
-    if (composerRef.current) {
-      addToInbox(incomingDraft);
-      setDrafts(readInbox());
-      onToast && onToast('読書メモから届きました。書き終えたら上のお知らせから開けます');
-      return;
-    }
-    openDraft(incomingDraft, 'link');
-  }, [incomingDraft]);
 
   // 選択中の日付が変わったら、カレンダーに表示する月もそれに追従させる
   useEffect(() => {
@@ -267,122 +282,6 @@ export function HomeView({ jump, onJumpConsumed, incomingDraft, onIncomingConsum
     if (scroller) scroller.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  function openComposer() {
-    const unsent = readUnsent();
-    setComposer({
-      mode: 'create',
-      dateKey: selectedDateKey,
-      initialBody: unsent ? unsent.body : '',
-      initialTagIds: unsent ? unsent.tagIds.filter((id) => tags.some((t) => t.id === id)) : [],
-      initialTagsOpen: readTagsOpenPref(),
-      notice: unsent ? '書きかけを戻しました' : '',
-    });
-  }
-
-  function openEdit(note, initialTagsOpen) {
-    setComposer({ mode: 'edit', note, initialTagsOpen: !!initialTagsOpen });
-  }
-
-  // 読書メモから届いた文章を、いつもの入力画面で今日のメモとして開く。
-  // タグ(心がけ・知識など)はここで選んでもらうので、最初から並べておく。
-  // via: 'link'(いま「日記へ」で開かれた) | 'inbox'(上のお知らせから開いた)
-  function openDraft(draft, via) {
-    const todayKey = todayDateKey();
-    const s = draft.source || {};
-    // リンクで届いた文章は、入れる前にアプリが閉じても残るよう、先に受け取り箱へ置く
-    if (via === 'link') {
-      addToInbox(draft);
-      setDrafts(readInbox());
-    }
-    setSelectedDateKey(todayKey);
-    setComposer({
-      mode: 'create',
-      dateKey: todayKey,
-      draft,
-      draftId: draft.id,
-      draftVia: via,
-      initialBody: draftBody(draft),
-      initialTagIds: [],
-      initialTagsOpen: true,
-      sourceLabel: sourceLabel(draft),
-      submitLabel: '日記に入れる',
-      // 保存したメモに「読書メモから」の印として残す
-      noteExtra: {
-        source: {
-          app: 'reading-log',
-          bookId: s.bookId || null,
-          title: s.title || '',
-          author: s.author || '',
-          page: s.page || '',
-          field: s.field || '',
-        },
-      },
-    });
-  }
-
-  // 書いている途中と、送らずに閉じたとき。ふつうの新規メモは「書きかけ」として覚え、次に＋で戻す。
-  // 読書メモから届いた文章は、直した中身ごと上のお知らせに置いておく(書きかけとは混ぜない)
-  function handleUnsent(body, tagIds) {
-    const c = composerRef.current;
-    if (!c || c.mode !== 'create') return;
-    if (c.draft) {
-      // 空にして閉じたときは、届いたままの文章に戻して置いておく
-      addToInbox({ ...c.draft, editedBody: body.trim() ? body : undefined });
-      setDrafts(readInbox());
-      return;
-    }
-    writeUnsent(body, tagIds);
-  }
-
-  // 読書メモから開かれたときは、この画面をすぐ閉じられても残るよう、その場でクラウドへ送る
-  async function sendDraftNow(noteId) {
-    onToast && onToast('日記に入れました。クラウドへ送っています…');
-    // このメモがまだ「送る箱」に残っているか(ほかの未送信分とは分けて見る)
-    async function stillWaiting() {
-      try {
-        const box = await db.getOutbox();
-        return box.some((c) => c.id === noteId);
-      } catch (e) {
-        return getSyncState().pending > 0;
-      }
-    }
-    await syncNow();
-    let waiting = await stillWaiting();
-    // 別の同期の終わりぎわに書いた場合は、まだ送れていないのでもう一度
-    if (waiting && getSyncState().phase === 'ok') {
-      await syncNow();
-      waiting = await stillWaiting();
-    }
-    if (!onToast) return;
-    onToast(waiting ? '日記に入れました。電波が戻ったら自動で送ります' : '✓ 日記に入れました');
-  }
-
-  function discardDraft(draftId) {
-    removeFromInbox(draftId);
-    setDrafts(readInbox());
-    setComposer(null);
-  }
-
-  async function handleSaved(savedNote) {
-    const c = composerRef.current;
-    const created = !!(c && c.mode === 'create' && savedNote);
-    // 下書きから作ったメモなら、受け取り箱から消して、すぐクラウドへ送る
-    if (c && c.draftId) {
-      removeFromInbox(c.draftId);
-      setDrafts(readInbox());
-      if (savedNote) sendDraftNow(savedNote.id);
-    } else if (c && c.mode === 'create') {
-      clearUnsent();
-    }
-    // 送ったら入力画面は閉じる。その日の一覧に戻って、いま書いたメモを見せる
-    if (created) {
-      setSelectedDateKey(savedNote.dateKey);
-      setHighlightedId(savedNote.id);
-    }
-    await reloadNotes();
-    await reloadDots();
-  }
-
   async function copyNote(note) {
     try {
       await navigator.clipboard.writeText(note.body);
@@ -392,11 +291,23 @@ export function HomeView({ jump, onJumpConsumed, incomingDraft, onIncomingConsum
     }
   }
 
-  async function handleDeleteConfirmed() {
-    await db.deleteNote(deleteTarget.id);
-    setDeleteTarget(null);
+  // 確かめずにすぐ消し、数秒だけ「元に戻す」を出す
+  async function deleteNow(note) {
+    await db.deleteNote(note.id);
     await reloadNotes();
     await reloadDots();
+    onToast && onToast({
+      text: 'メモを削除しました',
+      action: {
+        label: '元に戻す',
+        run: async () => {
+          // 消した印より新しい時刻にして戻す(クラウドでも戻る)
+          await db.addNote({ ...note, updatedAt: new Date(Date.now() + 5).toISOString() });
+          onChanged && onChanged();
+          setHighlightedId(note.id);
+        },
+      },
+    });
   }
 
   const isToday = selectedDateKey === today;
@@ -413,7 +324,7 @@ export function HomeView({ jump, onJumpConsumed, incomingDraft, onIncomingConsum
         tags=${tags}
         variant=${variant}
         highlighted=${highlightedId === note.id}
-        onTap=${(n) => openEdit(n, false)}
+        onTap=${(n) => onEdit(n)}
         onLongPress=${(n) => setActionSheetNote(n)}
       />
     `
@@ -493,7 +404,7 @@ export function HomeView({ jump, onJumpConsumed, incomingDraft, onIncomingConsum
         `}
         ${waiting && html`<div class="sync-pill" role="status">${waiting}</div>`}
         ${drafts.length > 0 && html`
-          <button class="inbox-banner" onClick=${() => openDraft(drafts[0], 'inbox')}>
+          <button class="inbox-banner" onClick=${() => onOpenDraft(drafts[0])}>
             <span class="inbox-banner__count">${drafts.length}</span>
             <span class="inbox-banner__text">読書メモから届いています</span>
             <span class="inbox-banner__chevron" aria-hidden="true">›</span>
@@ -502,7 +413,17 @@ export function HomeView({ jump, onJumpConsumed, incomingDraft, onIncomingConsum
         ${showEmpty && html`
           <div class="home__empty">
             <div>${isToday ? 'まだ今日のメモはありません' : 'この日のメモはありません'}</div>
-            <div class="home__empty-sub">＋ から書けます</div>
+            <button class="home__empty-write" onClick=${onWrite}>書く</button>
+          </div>
+        `}
+        ${memories.length > 0 && html`
+          <div class="memories">
+            ${memories.map((m) => html`
+              <button key=${m.key} class="memories__item" onClick=${() => selectDate(m.key)}>
+                <span class="memories__label">${m.label}<span class="memories__count">${m.count}件</span></span>
+                <span class="memories__line">${m.line}</span>
+              </button>
+            `)}
           </div>
         `}
         ${notes.length > 0 && (variant === 'timeline'
@@ -510,55 +431,27 @@ export function HomeView({ jump, onJumpConsumed, incomingDraft, onIncomingConsum
           : variant === 'diary'
           ? html`<div class="diary-paper">${items}</div>`
           : items)}
-        <button class="fab" onClick=${openComposer} aria-label="メモを追加">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-            <line x1="12" y1="5" x2="12" y2="19" />
-            <line x1="5" y1="12" x2="19" y2="12" />
-          </svg>
-        </button>
+        ${(prevKey || nextKey) && html`
+          <div class="day-nav">
+            ${prevKey
+              ? html`<button class="day-nav__btn" onClick=${() => selectDate(prevKey)}>‹ ${formatDateHeading(prevKey)}</button>`
+              : html`<span></span>`}
+            ${nextKey
+              ? html`<button class="day-nav__btn day-nav__btn--next" onClick=${() => selectDate(nextKey)}>${formatDateHeading(nextKey)} ›</button>`
+              : html`<span></span>`}
+          </div>
+        `}
       </div>
-      ${composer && html`
-        <${InputSheet}
-          key=${composer.draftId || composer.mode + (composer.note ? composer.note.id : '')}
-          mode=${composer.mode}
-          dateKey=${composer.dateKey}
-          note=${composer.note}
-          initialTagsOpen=${composer.initialTagsOpen}
-          initialBody=${composer.initialBody}
-          initialTagIds=${composer.initialTagIds}
-          sourceLabel=${composer.sourceLabel}
-          notice=${composer.notice}
-          submitLabel=${composer.submitLabel}
-          noteExtra=${composer.noteExtra}
-          onDiscard=${composer.draftId ? () => discardDraft(composer.draftId) : null}
-          onUnsent=${handleUnsent}
-          allTags=${tags}
-          tagsLoading=${tags.length === 0 && !!sync && (sync.phase === 'syncing' || (sync.phase === 'idle' && !sync.everSynced))}
-          onClose=${() => setComposer(null)}
-          onSaved=${handleSaved}
-          onTagsChanged=${reloadTags}
-        />
-      `}
       ${actionSheetNote && html`
         <${ActionSheet}
           onClose=${() => setActionSheetNote(null)}
           actions=${[
-            { label: 'タグを編集', onSelect: () => openEdit(actionSheetNote, true) },
-            { label: 'メモを編集', onSelect: () => openEdit(actionSheetNote, false) },
+            { label: '編集(本文・タグ・日付)', onSelect: () => onEdit(actionSheetNote) },
             { label: 'コピー', onSelect: () => copyNote(actionSheetNote) },
             // 「じぶん」の問いストックへ。メモの文をそのまま問いの下書きにする
             ...(onMakeQuestion ? [{ label: '問いにする', onSelect: () => onMakeQuestion(actionSheetNote.body) }] : []),
-            { label: '削除', danger: true, onSelect: () => setDeleteTarget(actionSheetNote) },
+            { label: '削除', danger: true, onSelect: () => deleteNow(actionSheetNote) },
           ]}
-        />
-      `}
-      ${deleteTarget && html`
-        <${ConfirmDialog}
-          message="このメモを削除しますか？"
-          confirmLabel="削除"
-          danger=${true}
-          onCancel=${() => setDeleteTarget(null)}
-          onConfirm=${handleDeleteConfirmed}
         />
       `}
     </div>

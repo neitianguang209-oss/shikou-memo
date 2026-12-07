@@ -109,9 +109,14 @@ export function SearchView({ onJumpToHome, startEditToken, onStartEditConsumed, 
     }
     const all = await db.getAllNotes();
     if (id !== runId.current) return;   // 打ち続けているときは、最後の入力の結果だけ出す
-    const normQuery = normalize(trimmed);
+    const normQuery = normalize(trimmed).replace(/^[#＃]/, '');
+    if (!normQuery) { setResults([]); return; }
+    // タグの名前に当たったら、そのタグのメモも出す(「#」を付けて打ってもよい)
+    const allTags = await db.getAllTags();
+    if (id !== runId.current) return;
+    const tagHits = new Set(allTags.filter((t) => normalize(t.name).includes(normQuery)).map((t) => t.id));
     const matched = all
-      .filter((n) => normalize(n.body).includes(normQuery))
+      .filter((n) => normalize(n.body).includes(normQuery) || (n.tagIds || []).some((t) => tagHits.has(t)))
       .sort((a, b) => (a.createdAt > b.createdAt ? -1 : 1));
     setResults(matched);
   }
@@ -149,7 +154,7 @@ export function SearchView({ onJumpToHome, startEditToken, onStartEditConsumed, 
             enterkeyhint="search"
             autocomplete="off"
             value=${query}
-            placeholder="メモの中の言葉で探す"
+            placeholder="言葉やタグの名前で探す"
             aria-label="検索"
             onInput=${(e) => handleInput(e.target.value)}
             onKeyDown=${(e) => { if (e.key === 'Enter') e.target.blur(); }}

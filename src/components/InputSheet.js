@@ -1,24 +1,43 @@
 import htm from 'htm';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as db from '../lib/db.js';
-import { formatDateTime, formatTime, todayDateKey, uuid } from '../lib/format.js';
+import { formatDateHeading, formatTime, todayDateKey, uuid } from '../lib/format.js';
 import { tagColorVars } from '../lib/tagColors.js';
 import { TagEditorModal } from './TagEditorModal.js';
 import { ActionSheet } from './ActionSheet.js';
 
 const html = htm.bind(React.createElement);
-const TAGS_OPEN_KEY = 'shikou-memo:tagsOpen';
 // 入力欄の中身と「送信」の見た目がずれていないか、念のため見直す間隔
 const RECHECK_MS = 400;
 // 手が止まってから書きかけを覚えるまでの間
 const REMEMBER_AFTER_MS = 600;
 
-// 新しく書くとき、タグ欄を開いた状態で出すか(前回の開け閉めを覚えておく)
-export function readTagsOpenPref() {
-  try { return localStorage.getItem(TAGS_OPEN_KEY) === '1'; } catch (e) { return false; }
+function escapeRe(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
-function writeTagsOpenPref(open) {
-  try { localStorage.setItem(TAGS_OPEN_KEY, open ? '1' : '0'); } catch (e) { /* 覚えられなくても困らない */ }
+
+// 本文の「#タグ名」(既にあるタグだけ)を見つける。長い名前を先に見る(「日記」と「日記帳」など)
+function tagMentions(text, tags) {
+  const found = [];
+  const sorted = [...tags].sort((a, b) => b.name.length - a.name.length);
+  let rest = text;
+  for (const t of sorted) {
+    if (!t.name) continue;
+    const re = new RegExp(`[#＃]${escapeRe(t.name)}(?=$|[\\s、。,.!?！？])`, 'g');
+    if (re.test(rest)) {
+      found.push(t.id);
+      rest = rest.replace(re, '');
+    }
+  }
+  return { ids: found, text: rest };
+}
+
+// 送るときに「#タグ名」を本文から外し、そのタグを付ける
+function pullTagMentions(text, tags) {
+  const { ids, text: rest } = tagMentions(text, tags);
+  if (ids.length === 0) return { ids, text };
+  const cleaned = rest.replace(/[ \u3000]+\n/g, '\n').replace(/[ \u3000]{2,}/g, ' ').trim();
+  return { ids, text: cleaned };
 }
 
 function sameIds(a, b) {
@@ -47,7 +66,7 @@ const SEND_ICON = html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor
 // onUnsent(body, tagIds): 新規のシートを送らずに閉じたとき(書きかけを残すため)
 // 送ったら(保存したら)必ず閉じて、ホームの一覧に戻る。
 export function InputSheet({
-  mode, dateKey, note, allTags, tagsLoading, initialTagsOpen, onClose, onSaved, onTagsChanged,
+  mode, dateKey, altDateKey, note, allTags, tagsLoading, onClose, onSaved, onTagsChanged,
   initialBody, initialTagIds, sourceLabel, notice, onDiscard, onUnsent,
   submitLabel, noteExtra,
 }) {
@@ -57,7 +76,8 @@ export function InputSheet({
   // じゃましないため。body は「送れるか」の表示に使う写しで、送るときは入力欄から直接読む
   const [body, setBody] = useState(startBody);
   const [selectedTagIds, setSelectedTagIds] = useState(startTagIds);
-  const [tagsOpen, setTagsOpen] = useState(!!initialTagsOpen);
+  // どの日のメモにするか(日時を押すと変えられる。編集では別の日へ移せる)
+  const [targetDate, setTargetDate] = useState(mode === 'edit' ? note.dateKey : dateKey);
   const [showTagCreator, setShowTagCreator] = useState(false);
   const [showNotice, setShowNotice] = useState(!!notice);
   const [confirmClose, setConfirmClose] = useState(false);
@@ -144,7 +164,7 @@ export function InputSheet({
 
   function isDirty() {
     return mode === 'edit'
-      && (currentBody().trim() !== note.body || !sameIds(selectedTagIds, note.tagIds || []));
+      && (currentBody().trim() !== note.body || !sameIds(selectedTagIds, note.tagIds || []) || targetDate !== note.dateKey);
   }
 
   function requestClose() {
@@ -173,18 +193,25 @@ export function InputSheet({
   });
 
   function toggleTag(id) {
+    // 本文に「#タグ名」と書いて付いているタグは、本文からその印を外して外す
+    if (mentioned.includes(id)) {
+      const el = textareaRef.current;
+      const t = allTags.find((x) => x.id === id);
+      if (el && t) {
+        const re = new RegExp(`[#＃]${escapeRe(t.name)}(?=$|[\\s、。,.!?！？])`, 'g');
+        el.value = el.value.replace(re, '');
+        syncBody();
+      }
+      setSelectedTagIds((prev) => prev.filter((x) => x !== id));
+      return;
+    }
     setSelectedTagIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   }
 
-  function toggleTagsOpen() {
-    setTagsOpen((v) => {
-      writeTagsOpenPref(!v);
-      return !v;
-    });
-  }
-
   async function handleSend() {
-    const trimmed = currentBody().trim();
+    const pulled = pullTagMentions(currentBody(), allTags);
+    const trimmed = pulled.text.trim();
+    const tagIdsToSave = [...selectedTagIds, ...pulled.ids.filter((id) => !selectedTagIds.includes(id))];
     if (!trimmed) {
       setBody(currentBody());
       textareaRef.current && textareaRef.current.focus();
@@ -200,17 +227,18 @@ export function InputSheet({
           ...(noteExtra || {}),   // 読書メモから来た印(source)など
           id: uuid(),
           body: trimmed,
-          dateKey,
+          dateKey: targetDate,
           createdAt: nowIso,
           updatedAt: nowIso,
-          tagIds: [...selectedTagIds],
+          tagIds: tagIdsToSave,
         };
         await db.addNote(saved);
       } else {
         saved = {
           ...note,
           body: trimmed,
-          tagIds: [...selectedTagIds],
+          dateKey: targetDate,
+          tagIds: tagIdsToSave,
           updatedAt: new Date().toISOString(),
         };
         await db.updateNote(saved);
@@ -246,12 +274,15 @@ export function InputSheet({
     el && el.focus();
   }
 
-  const dateLabel =
-    mode === 'create'
-      ? (dateKey === todayDateKey() ? `今日 ${formatTime(now.toISOString())}` : formatDateTime(dateKey, now.toISOString()))
-      : formatDateTime(note.dateKey, note.createdAt);
-  const selectedTags = selectedTagIds.map((id) => allTags.find((t) => t.id === id)).filter(Boolean);
-  const canSend = !!body.trim();
+  const isTodayTarget = targetDate === todayDateKey();
+  const timeLabel = formatTime(mode === 'create' ? now.toISOString() : note.createdAt);
+  const dateLabel = isTodayTarget ? `今日 ${timeLabel}` : `${formatDateHeading(targetDate)} ${timeLabel}`;
+  // 本文の「#タグ名」で付くタグ(送るときに本文から外す)
+  const mentioned = tagMentions(body, allTags).ids;
+  const isOn = (id) => selectedTagIds.includes(id) || mentioned.includes(id);
+  const canSend = !!pullTagMentions(body, allTags).text.trim();
+  const showAlt = mode === 'create' && altDateKey && altDateKey !== targetDate;
+  const showBackToToday = mode === 'create' && !isTodayTarget;
   const sendLabel = submitLabel || (mode === 'create' ? '送信' : '保存');
 
   return html`
@@ -259,7 +290,19 @@ export function InputSheet({
       <div class="input-sheet" role="dialog" aria-label=${mode === 'create' ? '新しいメモ' : 'メモを編集'}>
         <div class="input-sheet__header">
           <button class="input-sheet__close" onClick=${requestClose} aria-label="閉じる">${CLOSE_ICON}</button>
-          <span class="input-sheet__datetime">${dateLabel}</span>
+          <label class=${`input-sheet__datetime${isTodayTarget ? '' : ' is-other-day'}`} title="押すと日付を変えられます">
+            <span>${dateLabel}</span>
+            <svg class="input-sheet__date-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
+            <input
+              type="date"
+              class="input-sheet__date-input"
+              aria-label="日付を変える"
+              value=${targetDate}
+              max=${todayDateKey()}
+              onChange=${(e) => { if (e.target.value) setTargetDate(e.target.value); }}
+              onClick=${(e) => { try { e.target.showPicker && e.target.showPicker(); } catch (err) { /* 出せない環境はそのまま */ } }}
+            />
+          </label>
           <button
             class=${`input-sheet__send${canSend ? '' : ' is-empty'}`}
             aria-disabled=${!canSend}
@@ -274,6 +317,12 @@ export function InputSheet({
             <div class="input-sheet__top">
               ${sourceLabel && html`<div class="input-sheet__source">${BOOK_ICON}<span>${sourceLabel}</span></div>`}
               ${onDiscard && html`<button class="input-sheet__discard" onClick=${onDiscard}>捨てる</button>`}
+            </div>
+          `}
+          ${(showAlt || showBackToToday) && html`
+            <div class="input-sheet__dates">
+              ${showAlt && html`<button class="input-sheet__date-chip" onClick=${() => setTargetDate(altDateKey)}>見ていた ${formatDateHeading(altDateKey)} に書く</button>`}
+              ${showBackToToday && html`<button class="input-sheet__date-chip" onClick=${() => setTargetDate(todayDateKey())}>今日に書く</button>`}
             </div>
           `}
           ${notice && showNotice && html`
@@ -291,46 +340,30 @@ export function InputSheet({
             onKeyUp=${syncBody}
             onBlur=${syncBody}
             onKeyDown=${handleKeyDown}
-            placeholder=${mode === 'create' ? 'いま考えていること' : ''}
+            placeholder=${mode === 'create' ? 'いま考えていること（#タグ名 でタグも付く）' : ''}
           ></textarea>
           ${error && html`<div class="input-sheet__error" role="alert">${error}</div>`}
-          <div class="input-sheet__tagbar">
-            <button
-              class=${`input-sheet__hash${tagsOpen ? ' is-open' : ''}`}
-              onClick=${toggleTagsOpen}
-              aria-label=${tagsOpen ? 'タグを閉じる' : 'タグを選ぶ'}
-              aria-expanded=${tagsOpen}
-            >#</button>
-            ${tagsOpen
-              ? (allTags.length === 0 && tagsLoading
-                ? html`<span class="input-sheet__tags-loading">タグを読み込んでいます…</span>`
-                : html`
-                    ${allTags.map(
-                      (t) => html`
-                        <button
-                          key=${t.id}
-                          class=${`tag-chip${selectedTagIds.includes(t.id) ? '' : ' tag-chip--outline'}`}
-                          style=${tagColorVars(t.colorKey)}
-                          aria-pressed=${selectedTagIds.includes(t.id)}
-                          onClick=${() => toggleTag(t.id)}
-                        >
-                          #${t.name}
-                        </button>
-                      `
-                    )}
-                    <button class="tag-chip tag-chip--new" onClick=${() => setShowTagCreator(true)}>
-                      ＋ ${allTags.length === 0 ? 'タグを作る' : '新しいタグ'}
-                    </button>
-                  `)
-              : selectedTags.length > 0
-              ? html`
-                  <button class="input-sheet__selected" onClick=${toggleTagsOpen} aria-label="タグを選び直す">
-                    ${selectedTags.map(
-                      (t) => html`<span key=${t.id} class="tag-chip" style=${tagColorVars(t.colorKey)}>#${t.name}</span>`
-                    )}
+          <div class="input-sheet__tagbar" role="group" aria-label="タグ">
+            ${allTags.length === 0 && tagsLoading
+              ? html`<span class="input-sheet__tags-loading">タグを読み込んでいます…</span>`
+              : html`
+                  ${allTags.map(
+                    (t) => html`
+                      <button
+                        key=${t.id}
+                        class=${`tag-chip${isOn(t.id) ? '' : ' tag-chip--outline'}`}
+                        style=${tagColorVars(t.colorKey)}
+                        aria-pressed=${isOn(t.id)}
+                        onClick=${() => toggleTag(t.id)}
+                      >
+                        #${t.name}
+                      </button>
+                    `
+                  )}
+                  <button class="tag-chip tag-chip--new" onClick=${() => setShowTagCreator(true)}>
+                    ＋ ${allTags.length === 0 ? 'タグを作る' : '新しいタグ'}
                   </button>
-                `
-              : html`<button class="input-sheet__tags-hint" onClick=${toggleTagsOpen}>タグをつける</button>`}
+                `}
           </div>
         </div>
       </div>

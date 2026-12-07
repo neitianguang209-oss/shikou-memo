@@ -8,7 +8,7 @@ import { syncNow } from '../lib/sync.js';
 import { ACCENTS, readAccent, writeAccent } from '../lib/prefs.js';
 
 const html = htm.bind(React.createElement);
-const APP_VERSION = '3.1.0';
+const APP_VERSION = '3.2.0';
 const LAST_EXPORT_KEY = 'shikou-memo:lastExportAt';
 const STALE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -83,7 +83,12 @@ function syncStatusText(sync) {
   }
 }
 
-export function SettingsView({ onManageTags, dataVersion, sync, noteStyle, onChangeNoteStyle }) {
+// 開くとすぐ入力画面になるリンク(iPhoneのショートカット・背面タップ、パソコンのブックマーク用)
+function quickLink() {
+  return new URL('./#new', window.location.href.split('#')[0]).toString();
+}
+
+export function SettingsView({ onManageTags, dataVersion, sync, noteStyle, onChangeNoteStyle, quickOpen, onChangeQuickOpen, onToast }) {
   const [noteCount, setNoteCount] = useState(0);
   const [firstNoteDate, setFirstNoteDate] = useState(null);
   const [lastExportAt, setLastExportAt] = useState(readLastExport());
@@ -162,6 +167,34 @@ export function SettingsView({ onManageTags, dataVersion, sync, noteStyle, onCha
         <div class="view-header__title">設定</div>
       </div>
       <div class="settings-list">
+        <div class="settings-row settings-row--static">
+          <span>開いたらすぐ書く</span>
+          <button
+            class=${`switch${quickOpen ? ' is-on' : ''}`}
+            role="switch"
+            aria-checked=${!!quickOpen}
+            aria-label="開いたらすぐ書く"
+            onClick=${() => onChangeQuickOpen && onChangeQuickOpen(!quickOpen)}
+          ><i></i></button>
+        </div>
+        <div class="settings-hint">
+          <div>アプリを開いたとき・10分以上たって戻ってきたときに、今日の入力画面から始まります。見るだけのときは ✕ で閉じるだけです。</div>
+          <div>どのタブからでも、下の真ん中の「＋ 書く」で書けます。パソコンでは N キーで書く、/ キーで探す。</div>
+        </div>
+
+        <button class="settings-row" onClick=${async () => {
+          try {
+            await navigator.clipboard.writeText(quickLink());
+            onToast && onToast('すぐ書けるリンクをコピーしました');
+          } catch (e) {
+            onToast && onToast('コピーできませんでした');
+          }
+        }}>
+          <span>すぐ書けるリンクをコピー</span>
+          <span class="settings-row__chevron">›</span>
+        </button>
+        <div class="settings-hint">開くと入力画面から始まるリンクです。iPhoneの「ショートカット」アプリで「URLを開く」に入れると、背面タップやSiriからすぐ書けます（Safariで開くので、Safariでも1回だけ合言葉を入れておくと、書いたメモがこのアプリにも届きます）。リンクの最後に =本文 を付けると、その文が入った状態で開きます。</div>
+
         <div class="settings-card">
           <div class="settings-card__title">メモの見せ方</div>
           <div class="segmented" role="radiogroup" aria-label="メモの見せ方">

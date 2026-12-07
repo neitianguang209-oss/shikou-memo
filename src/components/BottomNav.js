@@ -25,16 +25,29 @@ const ICONS = {
 
 const TABS = [
   { key: 'home', icon: 'home', label: 'ホーム' },
-  { key: 'jibun', icon: 'jibun', label: 'じぶん' },
   { key: 'explore', icon: 'search', label: '探す' },
+  { key: 'write' },
+  { key: 'jibun', icon: 'jibun', label: 'じぶん' },
   { key: 'settings', icon: 'settings', label: '設定' },
 ];
 
-export function BottomNav({ active, onChange }) {
+const PEN = html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+  <line x1="12" y1="5" x2="12" y2="19" />
+  <line x1="5" y1="12" x2="19" y2="12" />
+</svg>`;
+
+// 真ん中の「書く」は、どのタブにいても1回で入力画面を出す(親指の届く所)
+export function BottomNav({ active, onChange, onWrite }) {
   return html`
     <nav class="bottom-nav">
-      ${TABS.map(
-        (tab) => html`
+      ${TABS.map((tab) => tab.key === 'write'
+        ? html`
+          <button key="write" class="bottom-nav__write" onClick=${onWrite} aria-label="メモを書く">
+            <span class="bottom-nav__write-btn">${PEN}</span>
+            <span>書く</span>
+          </button>
+        `
+        : html`
           <button
             key=${tab.key}
             class=${`bottom-nav__item${active === tab.key ? ' is-active' : ''}`}

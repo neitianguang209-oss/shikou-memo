@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <title>思考メモ</title>
   <meta name="theme-color" content="#FFFFFF" />
-  <link rel="manifest" href="manifest.json?v=3" />
+  <link rel="manifest" href="manifest.json?v=4" />
   <link rel="icon" type="image/png" href="icons/favicon-32.png?v=3" />
   <link rel="apple-touch-icon" href="icons/icon-180.png?v=3" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -34,7 +34,11 @@
       var reloading = false;
       navigator.serviceWorker.addEventListener('controllerchange', function () {
         if (!hadController || reloading) return;
-        if (document.querySelector('.overlay')) return;
+        // 何か開いていても、空の入力画面だけなら切り替えてよい(開き直すとまた入力画面から始まる)
+        var overlays = document.querySelectorAll('.overlay');
+        var ta = document.querySelector('.input-sheet__textarea');
+        var onlyEmptyInput = overlays.length === 1 && ta && !ta.value.trim();
+        if (overlays.length && !onlyEmptyInput) return;
         reloading = true;
         location.reload();
       });
