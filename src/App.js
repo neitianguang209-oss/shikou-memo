@@ -20,19 +20,18 @@ const AWAY_MS = 10 * 60 * 1000;
 
 // 日記の同期は合言葉で守る。この端末でまだ入っていない・ちがうときに出す
 function SyncKeyCard({ wrong }) {
-  const [value, setValue] = useState('');
-  const submit = (e) => {
-    e.preventDefault();
-    if (value.trim()) { writeKey(value.trim()); setValue(''); }
+  // 合言葉は全アプリ共通の入力画面(aikotoba.js)で入れる
+  const open = async () => {
+    const k = await window.Aikotoba?.ask({ app: '思考メモ', wrong });
+    if (k) writeKey(k);
   };
   return html`
-    <form class="sync-key" onSubmit=${submit}>
-      <p>${wrong ? '合言葉がちがうようです。もう一度入れてください。' : 'クラウドの保存は合言葉で守るようになりました。家計簿・就活アプリと同じ合言葉を、この端末で1回だけ入れてください。それまで書いたメモは、この端末に残ります。'}</p>
+    <div class="sync-key">
+      <p>${wrong ? 'この端末の合言葉が古くなっています。新しい合言葉を入れてください。' : 'クラウドの保存は合言葉で守っています。どのアプリとも同じ合言葉を、この端末で1回だけ入れてください。それまで書いたメモは、この端末に残ります。'}</p>
       <div class="sync-key__row">
-        <input type="password" placeholder="合言葉（リンクを貼ってもOK）" autocomplete="current-password" autocapitalize="off" value=${value} onInput=${(e) => setValue(e.target.value)} />
-        <button type="submit" disabled=${!value.trim()}>つなぐ</button>
+        <button type="button" onClick=${open}>合言葉を入れる</button>
       </div>
-    </form>
+    </div>
   `;
 }
 

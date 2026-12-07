@@ -19,23 +19,17 @@ const SECTIONS = [
 ];
 
 function KeyScreen({ message, onSubmit }) {
-  const [value, setValue] = useState('');
+  // 合言葉は全アプリ共通の入力画面(aikotoba.js)で入れる
+  const open = async () => {
+    const k = await window.Aikotoba?.ask({ app: '思考メモ', wrong: !!message });
+    if (k) onSubmit(k);
+  };
   return html`
     <div class="jibun-card">
-      <p class="jibun-key__msg">${message || '自分を知るトークの問いと気づきは、合言葉で守っています。この端末で初めて開くときだけ、合言葉を入れてください。'}</p>
-      <input
-        class="modal-card__input jibun-key__input"
-        type="password"
-        placeholder="合言葉"
-        autocomplete="off"
-        value=${value}
-        onInput=${(e) => setValue(e.target.value)}
-        onKeyDown=${(e) => { if (e.key === 'Enter' && value.trim()) onSubmit(value.trim()); }}
-      />
+      <p class="jibun-key__msg">${message ? 'この端末の合言葉が古くなっています。新しい合言葉を入れてください。' : '自分を知るトークの問いと気づきは、合言葉で守っています。この端末で初めて開くときだけ、合言葉を入れてください。'}</p>
       <div class="jibun-row jibun-row--end">
-        <button class="jibun-btn" disabled=${!value.trim()} onClick=${() => onSubmit(value.trim())}>開く</button>
+        <button class="jibun-btn" onClick=${open}>合言葉を入れる</button>
       </div>
-      <p class="jibun-hint">合言葉は、パソコンのClaudeに「じぶんノートのリンクちょうだい」と言えばもらえます。</p>
     </div>
   `;
 }
