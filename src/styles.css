@@ -2997,3 +2997,86 @@ button.jibun-today .jibun-today__q { margin: 2px 0 0; }
 }
 .switch.is-on { background: var(--accent); }
 .switch.is-on i { transform: translateX(20px); }
+
+/* ---- どこから(きっかけ)の印と選ぶ欄 (v3.3) ---- */
+.src-mark--asayomi { --src: #E07A1F; }
+.src-mark--book { --src: #8C5A2E; }
+.src-mark--news { --src: #0F9B8E; }
+.src-mark--sns { --src: #C43D6A; }
+.src-mark--person { --src: #3456B8; }
+.src-mark--video { --src: #D13B30; }
+.src-mark--web { --src: #2A72C2; }
+.src-mark--other { --src: #6B6B6B; }
+.src-mark[class*="src-mark--"] {
+  color: var(--src, var(--text-sub));
+  border-color: color-mix(in srgb, var(--src, #888) 35%, transparent);
+  background: color-mix(in srgb, var(--src, #888) 8%, var(--bubble));
+  max-width: 100%;
+  min-width: 0;
+}
+.src-mark > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+a.src-mark.is-link { text-decoration: none; }
+a.src-mark.is-link > span { text-decoration: underline; text-underline-offset: 2px; }
+
+.src-pick__add {
+  align-self: flex-start;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px dashed var(--text-sub);
+  color: var(--text-sub);
+  font-size: 13px;
+  font-weight: 600;
+}
+.src-pick__row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.src-pick__current { font-size: 13px; padding: 5px 12px 5px 9px; }
+.src-pick__current svg { width: 14px; height: 14px; }
+.src-pick__clear {
+  width: 28px; height: 28px; flex-shrink: 0;
+  border-radius: 50%; color: var(--text-sub); font-size: 16px; background: var(--bg-notes);
+}
+.src-pick {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 10px 12px; border-radius: 12px; background: var(--bg-notes);
+}
+.src-pick__head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--text-sub); }
+.src-pick__head span { margin-right: auto; }
+.src-pick__none, .src-pick__done {
+  padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--text-sub);
+}
+.src-pick__done { background: var(--accent-soft); color: var(--text); }
+.src-pick__kinds, .src-filter {
+  display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none;
+  margin: 0 -12px; padding: 0 12px 2px; -webkit-overflow-scrolling: touch;
+}
+.src-pick__kinds::-webkit-scrollbar, .src-filter::-webkit-scrollbar { display: none; }
+.src-pick__kind {
+  display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+  padding: 6px 11px 6px 9px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--src, #888) 40%, transparent);
+  background: var(--bubble); color: var(--src, var(--text-sub));
+  font-size: 13px; font-weight: 600; white-space: nowrap;
+}
+.src-pick__kind svg { width: 15px; height: 15px; }
+.src-pick__kind.is-on { background: var(--src, #888); border-color: var(--src, #888); color: #fff; }
+.src-pick__kind small { font-size: 11px; opacity: .75; font-weight: 600; }
+.src-pick__name {
+  width: 100%; padding: 9px 12px; border-radius: 10px;
+  border: 1px solid var(--divider); background: var(--bubble); color: var(--text);
+  font-size: 16px; outline: none;
+}
+.src-pick__name:focus { border-color: var(--accent); }
+.src-pick__url { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-sub); min-width: 0; }
+.src-pick__url span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.src-pick__url button { color: var(--text-sub); font-size: 14px; padding: 0 6px; }
+.src-pick__names { display: flex; flex-wrap: wrap; gap: 6px; }
+.src-pick__nm {
+  padding: 4px 10px; border-radius: 999px; font-size: 13px;
+  background: var(--bubble); border: 1px solid var(--divider); color: var(--text);
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.src-pick__nm.is-on { border-color: var(--accent); }
+.src-filter { margin: 10px 0 0; padding: 0 0 2px; align-items: center; }
+.src-filter__label { flex-shrink: 0; font-size: 12px; font-weight: 700; color: var(--text-sub); margin-right: 2px; }
+.view-header:has(.src-filter) { flex-wrap: wrap; row-gap: 0; }
+.view-header .search-box { flex: 1 1 100%; }
+.src-filter { flex: 1 1 100%; width: 100%; }

@@ -5,6 +5,8 @@ import { formatDateHeading, formatTime, todayDateKey, uuid } from '../lib/format
 import { tagColorVars } from '../lib/tagColors.js';
 import { TagEditorModal } from './TagEditorModal.js';
 import { ActionSheet } from './ActionSheet.js';
+import { SourcePicker } from './SourcePicker.js';
+import { sourceOf, packSource, rememberName } from '../lib/sources.js';
 
 const html = htm.bind(React.createElement);
 // 入力欄の中身と「送信」の見た目がずれていないか、念のため見直す間隔
@@ -82,6 +84,9 @@ export function InputSheet({
   const [showNotice, setShowNotice] = useState(!!notice);
   const [confirmClose, setConfirmClose] = useState(false);
   const [error, setError] = useState('');
+  // どこから(きっかけ)。編集では今の印、読書記録・あさよみから届いたときはその印から始める
+  const baseSource = mode === 'edit' ? note.source : (noteExtra && noteExtra.source);
+  const [source, setSource] = useState(() => (mode === 'edit' ? sourceOf(note) : sourceOf({ source: baseSource })));
   const [now] = useState(() => new Date());
   const overlayRef = useRef(null);
   const textareaRef = useRef(null);
@@ -164,7 +169,8 @@ export function InputSheet({
 
   function isDirty() {
     return mode === 'edit'
-      && (currentBody().trim() !== note.body || !sameIds(selectedTagIds, note.tagIds || []) || targetDate !== note.dateKey);
+      && (currentBody().trim() !== note.body || !sameIds(selectedTagIds, note.tagIds || []) || targetDate !== note.dateKey
+        || JSON.stringify(sourceOf(note)) !== JSON.stringify(source));
   }
 
   function requestClose() {
@@ -221,6 +227,8 @@ export function InputSheet({
     sendingRef.current = true;
     try {
       let saved;
+      const packed = packSource(source, baseSource);
+      if (source) rememberName(source.kind, source.name);
       if (mode === 'create') {
         const nowIso = new Date().toISOString();
         saved = {
@@ -232,6 +240,7 @@ export function InputSheet({
           updatedAt: nowIso,
           tagIds: tagIdsToSave,
         };
+        if (packed) saved.source = packed; else delete saved.source;
         await db.addNote(saved);
       } else {
         saved = {
@@ -241,6 +250,7 @@ export function InputSheet({
           tagIds: tagIdsToSave,
           updatedAt: new Date().toISOString(),
         };
+        if (packed) saved.source = packed; else delete saved.source;
         await db.updateNote(saved);
       }
       doneRef.current = true;
@@ -315,7 +325,7 @@ export function InputSheet({
         <div class="input-sheet__body">
           ${(sourceLabel || onDiscard) && html`
             <div class="input-sheet__top">
-              ${sourceLabel && html`<div class="input-sheet__source">${BOOK_ICON}<span>${sourceLabel}</span></div>`}
+              ${sourceLabel && !source && html`<div class="input-sheet__source">${BOOK_ICON}<span>${sourceLabel}</span></div>`}
               ${onDiscard && html`<button class="input-sheet__discard" onClick=${onDiscard}>捨てる</button>`}
             </div>
           `}
@@ -343,6 +353,7 @@ export function InputSheet({
             placeholder=${mode === 'create' ? 'いま考えていること（#タグ名 でタグも付く）' : ''}
           ></textarea>
           ${error && html`<div class="input-sheet__error" role="alert">${error}</div>`}
+          <${SourcePicker} value=${source} onChange=${setSource} />
           <div class="input-sheet__tagbar" role="group" aria-label="タグ">
             ${allTags.length === 0 && tagsLoading
               ? html`<span class="input-sheet__tags-loading">タグを読み込んでいます…</span>`

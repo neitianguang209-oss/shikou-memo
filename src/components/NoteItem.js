@@ -3,6 +3,7 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import { formatTime } from '../lib/format.js';
 import { tagColorVars } from '../lib/tagColors.js';
 import { LinkedText } from './LinkedText.js';
+import { sourceOf, SourceBadge } from '../lib/sources.js';
 
 const html = htm.bind(React.createElement);
 const LONG_PRESS_MS = 500;
@@ -100,7 +101,7 @@ export function NoteItem({ note, tags, variant, highlighted, onTap, onLongPress 
   const noteTags = (note.tagIds || []).map((id) => tags.find((t) => t.id === id)).filter(Boolean);
   // 先頭のタグの色を、そのメモの色として線や点に使う(タグなしは灰色)
   const colorStyle = noteTags.length > 0 ? tagColorVars(noteTags[0].colorKey) : null;
-  const fromReading = isFromReading(note);
+  const src = sourceOf(note);
   const clamped = !isExpanded && isClamped;
 
   function handleClick() {
@@ -119,9 +120,9 @@ export function NoteItem({ note, tags, variant, highlighted, onTap, onLongPress 
     ><${LinkedText} text=${note.body} /></div>
   `;
   const more = clamped && html`<button class="note-more" onClick=${() => setIsExpanded(true)}>続きを読む</button>`;
-  const meta = (fromReading || noteTags.length > 0) && html`
+  const meta = (src || noteTags.length > 0) && html`
     <div class="note-tags">
-      ${fromReading && html`<${SourceMark} />`}
+      ${src && html`<${SourceBadge} src=${src} />`}
       <${TagChips} tags=${noteTags} />
     </div>
   `;
@@ -154,7 +155,7 @@ export function NoteItem({ note, tags, variant, highlighted, onTap, onLongPress 
         <div class="diary-meta">
           <span class=${`diary-dot${noteTags.length ? ' has-tag' : ''}`}></span>
           <span class="diary-time">${formatTime(note.createdAt)}</span>
-          ${fromReading && html`<${SourceMark} compact=${true} />`}
+          ${src && html`<${SourceBadge} src=${src} compact=${true} />`}
         </div>
         ${body}
         ${more}

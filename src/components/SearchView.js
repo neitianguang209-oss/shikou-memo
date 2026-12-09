@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as db from '../lib/db.js';
 import { formatDateHeadingWithYear, formatTime } from '../lib/format.js';
 import { tagColorVars } from '../lib/tagColors.js';
-import { SourceMark, isFromReading } from './NoteItem.js';
+import { sourceOf, SourceBadge, sourceText, SOURCE_KINDS } from '../lib/sources.js';
 import { LinkedText, NoteLink, findUrls, pressable } from './LinkedText.js';
 import { TagsView } from './TagsView.js';
 
@@ -12,6 +12,7 @@ const SNIPPET_LEAD = 18;   // 一致した所がこれより後ろにあると�
 
 // 別のタブへ行って戻っても、さっきの検索語のまま開く
 let savedQuery = '';
+let savedKind = '';
 
 function normalize(s) {
   return s.normalize('NFKC').toLowerCase();
@@ -96,19 +97,27 @@ export function SearchView({ onJumpToHome, startEditToken, onStartEditConsumed, 
   if (startEditToken) savedQuery = '';
   const [query, setQuery] = useState(savedQuery);
   const [results, setResults] = useState([]);
+  // どこから(本・SNS…)で絞る。検索語が空でも、選べばその種類のメモを並べる
+  const [kind, setKind] = useState(startEditToken ? '' : savedKind);
+  const [kindCounts, setKindCounts] = useState({});
   const [tags, setTags] = useState([]);
   const inputRef = useRef(null);
   const runId = useRef(0);
 
-  async function search(value) {
+  async function search(value, k = kind) {
     const id = ++runId.current;
     const trimmed = value.trim();
-    if (!trimmed) {
+    if (!trimmed && !k) {
       setResults([]);
       return;
     }
     const all = await db.getAllNotes();
     if (id !== runId.current) return;   // 打ち続けているときは、最後の入力の結果だけ出す
+    const inKind = (n) => { const s = sourceOf(n); return !k || (s && s.kind === k); };
+    if (!trimmed) {
+      setResults(all.filter(inKind).sort((a, b) => (a.createdAt > b.createdAt ? -1 : 1)));
+      return;
+    }
     const normQuery = normalize(trimmed).replace(/^[#＃]/, '');
     if (!normQuery) { setResults([]); return; }
     // タグの名前に当たったら、そのタグのメモも出す(「#」を付けて打ってもよい)
@@ -116,7 +125,9 @@ export function SearchView({ onJumpToHome, startEditToken, onStartEditConsumed, 
     if (id !== runId.current) return;
     const tagHits = new Set(allTags.filter((t) => normalize(t.name).includes(normQuery)).map((t) => t.id));
     const matched = all
-      .filter((n) => normalize(n.body).includes(normQuery) || (n.tagIds || []).some((t) => tagHits.has(t)))
+      .filter((n) => inKind(n) && (normalize(n.body).includes(normQuery)
+        || (n.tagIds || []).some((t) => tagHits.has(t))
+        || normalize(sourceText(sourceOf(n))).includes(normQuery)))
       .sort((a, b) => (a.createdAt > b.createdAt ? -1 : 1));
     setResults(matched);
   }
@@ -124,7 +135,12 @@ export function SearchView({ onJumpToHome, startEditToken, onStartEditConsumed, 
   // 開いたとき・クラウドから変更が届いたときは、今の検索語で探し直す
   useEffect(() => {
     db.getAllTags().then(setTags);
-    if (query.trim()) search(query);
+    db.getAllNotes().then((all) => {
+      const c = {};
+      for (const n of all) { const s = sourceOf(n); if (s) c[s.kind] = (c[s.kind] || 0) + 1; }
+      setKindCounts(c);
+    }).catch(() => {});
+    if (query.trim() || kind) search(query);
   }, [dataVersion]);
 
   function handleInput(value) {
@@ -133,12 +149,21 @@ export function SearchView({ onJumpToHome, startEditToken, onStartEditConsumed, 
     search(value);
   }
 
+  function pickKind(k) {
+    const next = kind === k ? '' : k;
+    setKind(next);
+    savedKind = next;
+    search(query, next);
+  }
+
   function clear() {
     handleInput('');
     inputRef.current && inputRef.current.focus();
   }
 
   const trimmed = query.trim();
+  const kindLabel = kind ? (SOURCE_KINDS.find((x) => x.key === kind) || {}).label : '';
+  const usedKinds = SOURCE_KINDS.filter((k) => kindCounts[k.key] || k.key === kind);
 
   const searchHeader = html`
       <div class="view-header">
@@ -154,7 +179,7 @@ export function SearchView({ onJumpToHome, startEditToken, onStartEditConsumed, 
             enterkeyhint="search"
             autocomplete="off"
             value=${query}
-            placeholder="言葉やタグの名前で探す"
+            placeholder="言葉・タグ・どこから(人や本の名前)で探す"
             aria-label="検索"
             onInput=${(e) => handleInput(e.target.value)}
             onKeyDown=${(e) => { if (e.key === 'Enter') e.target.blur(); }}
@@ -165,22 +190,32 @@ export function SearchView({ onJumpToHome, startEditToken, onStartEditConsumed, 
             </button>
           `}
         </div>
+        ${usedKinds.length > 0 && html`
+          <div class="src-filter" role="group" aria-label="どこからで絞る">
+            <span class="src-filter__label">どこから</span>
+            ${usedKinds.map((k) => html`
+              <button key=${k.key} type="button" class=${`src-pick__kind src-mark--${k.key}${kind === k.key ? ' is-on' : ''}`} aria-pressed=${kind === k.key} onClick=${() => pickKind(k.key)}>
+                ${k.icon}<span>${k.label}</span><small>${kindCounts[k.key] || 0}</small>
+              </button>
+            `)}
+          </div>
+        `}
       </div>
   `;
-  const searchResults = trimmed ? html`
+  const searchResults = (trimmed || kind) ? html`
       <div class="search-results">
-        ${trimmed && results.length === 0 && html`<div class="view-placeholder">「${trimmed}」を含むメモはありません</div>`}
-        ${trimmed && results.length > 0 && html`<div class="search-count">${results.length}件</div>`}
+        ${results.length === 0 && html`<div class="view-placeholder">${trimmed ? `「${trimmed}」を含む` : ''}${kindLabel ? `${kindLabel}からの` : ''}メモはありません</div>`}
+        ${results.length > 0 && html`<div class="search-count">${kindLabel ? `${kindLabel}から・` : ''}${results.length}件</div>`}
         ${results.map((n) => {
           const noteTags = (n.tagIds || []).map((id) => tags.find((t) => t.id === id)).filter(Boolean);
           return html`
             <div key=${n.id} class="search-result" ...${pressable(() => onJumpToHome(n.dateKey, n.id))}>
               <div class="search-result__meta">
                 <span>${formatDateHeadingWithYear(n.dateKey)} ${formatTime(n.createdAt)}</span>
-                ${isFromReading(n) && html`<${SourceMark} compact=${true} />`}
+                ${sourceOf(n) && html`<${SourceBadge} src=${sourceOf(n)} compact=${true} />`}
                 ${noteTags.map((t) => html`<span key=${t.id} class="tag-chip tag-chip--mini" style=${tagColorVars(t.colorKey)}>#${t.name}</span>`)}
               </div>
-              <div class="search-result__body"><${Snippet} body=${n.body} query=${trimmed} /></div>
+              <div class="search-result__body">${trimmed ? html`<${Snippet} body=${n.body} query=${trimmed} />` : html`<${LinkedText} text=${n.body} />`}</div>
             </div>
           `;
         })}

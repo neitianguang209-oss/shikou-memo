@@ -5,7 +5,7 @@ import { formatDateHeadingWithYear, formatTime } from '../lib/format.js';
 import { tagColorVars } from '../lib/tagColors.js';
 import { TagEditorModal } from './TagEditorModal.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
-import { SourceMark, isFromReading } from './NoteItem.js';
+import { sourceOf, SourceBadge } from '../lib/sources.js';
 import { LinkedText, pressable } from './LinkedText.js';
 
 const html = htm.bind(React.createElement);
@@ -132,7 +132,7 @@ export function TagsView({ header, results, onJumpToHome, startEditToken, onStar
                       <span class="note-time">${formatTime(n.createdAt)}</span>
                       <span class="tag-detail__note-main">
                         <span class="tag-detail__note-body"><${LinkedText} text=${n.body} /></span>
-                        ${isFromReading(n) && html`<${SourceMark} compact=${true} />`}
+                        ${sourceOf(n) && html`<${SourceBadge} src=${sourceOf(n)} compact=${true} />`}
                       </span>
                     </div>
                   `
