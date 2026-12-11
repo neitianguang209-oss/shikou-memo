@@ -2,9 +2,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   readKey, writeKey, readCache, writeCache, loadAll, addQuestion, updateQuestion, reviewInsight, importTalk,
-  hasRecord, profileText, shukatsuPrompt, SHUKATSU_MODES, saveProfile, profileFor,
+  hasRecord, profileText, shukatsuPrompt, SHUKATSU_MODES, saveProfile, profileFor, makePortrait,
 } from '../lib/jibun.js';
-import { sessionPrompt, readSession, writeSession } from '../lib/jibunSession.js';
+import { readScope, storyText } from './JibunStory.js';
+import { sessionPrompt, readSession, writeSession, relatedMemos } from '../lib/jibunSession.js';
+import { getAllNotes, getAllTags } from '../lib/db.js';
 import { html, ThemeChips } from './jibunParts.js';
 import { Questions, SessionBar } from './JibunQuestions.js';
 import { QuestionSheet, AddSheet } from './JibunQuestionSheet.js';
@@ -58,8 +60,18 @@ export function JibunView({ onToast, questionDraft, onQuestionDraftConsumed, key
   const [adding, setAdding] = useState(null); // { text } で足すカード
   const [importing, setImporting] = useState(null);
   const [session, setSession] = useState(readSession);
+  const [scope, setScope] = useState(readScope);
+  const [remaking, setRemaking] = useState(false);
   const dataRef = useRef(data);
   dataRef.current = data;
+  // 思考メモのメモ(指示文に、問いにつながるメモを入れるため)。AIを開くときに待たないよう先に読んでおく
+  const memoRef = useRef({ notes: [], tags: [] });
+  useEffect(() => {
+    Promise.all([getAllNotes(), getAllTags()])
+      .then(([notes, tags]) => { memoRef.current = { notes: notes || [], tags: tags || [] }; })
+      .catch(() => { /* 無くても話せる */ });
+  }, []);
+  const memosFor = (q) => relatedMemos(q, memoRef.current.notes, memoRef.current.tags);
 
   const toast = (m) => onToast && onToast(m);
 
@@ -178,9 +190,9 @@ export function JibunView({ onToast, questionDraft, onQuestionDraftConsumed, key
     }
   }
 
-  function start(q, { ai, lens }) {
-    const s = { question_id: q.id, question: q.question, ai, lens, at: Date.now() };
-    openAi(ai, sessionPrompt(q, dataRef.current, { ai, lens }), toast, '指示文をコピーしました。20分スタート');
+  function start(q, { ai, lens, style }) {
+    const s = { question_id: q.id, question: q.question, ai, lens, style, at: Date.now() };
+    openAi(ai, sessionPrompt(q, dataRef.current, { ai, lens, style, memos: memosFor(q) }), toast, style === 'deep' ? '指示文をコピーしました。20分スタート' : '指示文をコピーしました。気楽に話してね');
     writeSession(s);
     setSession(s);
     setOpenId(null);
@@ -192,7 +204,7 @@ export function JibunView({ onToast, questionDraft, onQuestionDraftConsumed, key
   function reopen() {
     const q = data.questions.find((x) => x.id === session.question_id);
     if (!q) { toast('問いが見つかりません'); return; }
-    navigator.clipboard?.writeText(sessionPrompt(q, data, session))
+    navigator.clipboard?.writeText(sessionPrompt(q, data, { ...session, memos: memosFor(q) }))
       .then(() => toast('指示文をコピーしました'))
       .catch(() => toast('コピーできませんでした'));
   }
@@ -266,7 +278,29 @@ export function JibunView({ onToast, questionDraft, onQuestionDraftConsumed, key
 
   function shukatsu(mode) {
     const label = (SHUKATSU_MODES.find((m) => m.key === mode) || {}).label || '';
-    openAi('chatgpt', shukatsuPrompt(data.insights, data.talks, mode, profileFor(data, 'キャリア')), toast, `「${label}」の頼み文をコピーしました`);
+    openAi('chatgpt', shukatsuPrompt(data.insights, data.talks, mode, profileFor(data, 'キャリア'), storyText(data)), toast, `「${label}」の頼み文をコピーしました`);
+  }
+
+  async function remake(sc) {
+    if (offline) { toast('つながっていないので作れません'); return; }
+    setRemaking(true);
+    try {
+      const p = await makePortrait(sc);
+      if (p) patchData((d) => ({ ...d, portraits: [p, ...(d.portraits || [])] }));
+      toast('わたしの物語を作り直しました');
+    } catch (e) {
+      toast(e.message === 'bad key' ? '合言葉が違うようです' : e.message === 'too few' ? 'まだ気づきが少ないので作れません' : '作れませんでした。少しおいてもう一度押してね');
+    }
+    setRemaking(false);
+  }
+
+  async function copyText(text, label) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(`${label}をコピーしました`);
+    } catch (e) {
+      toast('コピーできませんでした');
+    }
   }
 
   async function copyProfile() {
@@ -332,6 +366,12 @@ export function JibunView({ onToast, questionDraft, onQuestionDraftConsumed, key
                 onShukatsu=${shukatsu}
                 onCopy=${copyProfile}
                 onSaveProfile=${saveGenzaichi}
+                scope=${scope}
+                onScope=${setScope}
+                onRemake=${remake}
+                remaking=${remaking}
+                onAddQuestion=${add}
+                onCopyText=${copyText}
               />`}
         </div>
         ${section === 'questions' && data && html`

@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { profileOf, gapsOf, GAP_QUESTIONS, SHUKATSU_MODES, THEMES, profileFor, daysSince, STALE_DAYS } from '../lib/jibun.js';
 import { GENZAICHI_LABEL, GENZAICHI_HINT } from '../lib/jibunSession.js';
 import { html, ThemeLabel, Certainty } from './jibunParts.js';
+import { Story } from './JibunStory.js';
 
 // 「いつ更新したか」の短い言い方
 export function ageLabel(iso) {
@@ -74,16 +75,26 @@ function Group({ g }) {
   `;
 }
 
-export function Profile({ data, filter, onAddGap, onShukatsu, onCopy, onSaveProfile }) {
+export function Profile({ data, filter, onAddGap, onShukatsu, onCopy, onSaveProfile, scope, onScope, onRemake, remaking, onAddQuestion, onCopyText }) {
   const theme = filter === 'すべて' ? null : filter;
   const groups = profileOf(data.insights, { theme }).filter((g) => g.items.length);
   const gaps = !theme || theme === 'キャリア' ? gapsOf(data.insights) : [];
   const stock = new Set(data.questions.map((q) => q.question));
+  const count = groups.reduce((n, g) => n + g.items.length, 0);
   return html`
+    ${!theme && html`<${Story} data=${data} scope=${scope} onScope=${onScope} onRemake=${onRemake} remaking=${remaking}
+      onAddQuestion=${onAddQuestion} onShukatsu=${onShukatsu} onCopy=${onCopyText} />`}
     <${GenzaichiList} data=${data} theme=${theme} onSave=${onSaveProfile} />
     ${groups.length === 0 ? html`<div class="jibun-empty">まだ気づきがありません。<br />問いについて話すと、ここに「じぶん像」ができていきます。</div>`
-      : groups.map((g) => html`<${Group} key=${g.title} g=${g} />`)}
-    ${(!theme || theme === 'キャリア') && html`
+      : theme ? groups.map((g) => html`<${Group} key=${g.title} g=${g} />`)
+      : html`
+        <details class="jibun-fold">
+          <summary>材料: 気づきを種類ごとに見る(${count})</summary>
+          ${groups.map((g) => html`<${Group} key=${g.title} g=${g} />`)}
+          <div class="jibun-row"><button class="jibun-btn jibun-btn--plain" onClick=${onCopy}>じぶん像(キャリア)をコピー</button></div>
+        </details>
+      `}
+    ${theme === 'キャリア' && html`
       <details class="jibun-fold">
         <summary>就活に使う</summary>
         <p class="jibun-hint">キャリアの考えだけを渡します(恋愛・人生観は入れません)。</p>

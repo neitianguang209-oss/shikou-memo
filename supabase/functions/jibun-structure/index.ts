@@ -3,6 +3,7 @@
 // 「話した記録」の形(問い・今日の一言・具体的には・気づき・新しい問い)に Gemini で整理して返す。
 // 保存はしない(アプリが確認画面を見せてから jibun_api の import_talk で保存する)。
 // mode='suggest' のときは、過去の記録からまだ言葉になっていない問いの候補を返す。
+// mode='portrait' のときは、気づき・話した記録・経験・思考メモから「わたしの物語」(就活用 career / 人として whole)を作り、jibun_portrait に保存して返す。
 // 合言葉は jibun_api('load') を通して確かめる。Gemini のキーはあさよみ用(asayomi_secret)を借りる。
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
@@ -69,6 +70,44 @@ const SUGGEST = `あなたは、本人の自己分析の記録を読んで「ま
 - 3〜4件。
 【答えの形】JSONだけ: {"suggestions":[{"question":"","theme":"","why":""}]}`;
 
+// deno-lint-ignore no-explicit-any
+async function callGeminiRaw(prompt: string, system: string, temperature: number): Promise<any | null> {
+  const { key, models } = await geminiSetup();
+  if (!key) return null;
+  for (const model of models.slice(0, 2)) {
+    const r = await fetch(`${GEMINI}models/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature,
+          maxOutputTokens: 16000,
+          responseMimeType: 'application/json',
+          ...(model.includes('2.5-flash') ? { thinkingConfig: { thinkingBudget: 2048 } } : {}),
+        },
+      }),
+      signal: AbortSignal.timeout(65000),
+    }).catch(() => null);
+    if (!r) continue;
+    if (!r.ok) {
+      if (r.status === 401 || r.status === 403) return null;
+      continue;
+    }
+    // deno-lint-ignore no-explicit-any
+    const j: any = await r.json().catch(() => ({}));
+    // deno-lint-ignore no-explicit-any
+    const raw = (j?.candidates?.[0]?.content?.parts || []).filter((p: any) => p.text && !p.thought).map((p: any) => p.text).join('');
+    try {
+      return JSON.parse(raw.replace(/^```(?:json)?|```$/g, '').trim());
+    } catch {
+      // 次のモデルで
+    }
+  }
+  return null;
+}
+
 async function callGemini(prompt: string, system = SYSTEM, field = 'records'): Promise<Rec[] | null> {
   const { key, models } = await geminiSetup();
   if (!key) return null;
@@ -111,23 +150,156 @@ async function callGemini(prompt: string, system = SYSTEM, field = 'records'): P
 
 const s = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
+// ---- わたしの物語(じぶん像を「こういうことで→だから→だから」の筋道にまとめる) ----
+const PORTRAIT_BASE = `あなたは、本人が自己分析で言葉にしてきたこと(気づき・話した記録・経験・日々のメモ)を読み、
+「わたしはどんな人か」を、本人が読んで一目で分かる“筋道の通った物語”にまとめる係です。
+
+【いちばん大事なこと】
+- 気づきを種類ごとに並べ直すのではなく、「〇〇という経験があって → だから△△を大事にするようになり → だから□□が得意で → だから☆☆をやりたい」のように、因果でつながった流れにする。
+- 書くのは本人の材料にあることだけ。本人が言っていない経験・数字・気持ちを作らない。材料が足りない段は、無理に埋めず gaps に回す。
+- 1文は短く(60字前後まで)、本人の言い回しを生かす。「私は」は付けない。抽象語だけの文(「成長したい」等)は禁止。必ず具体的な出来事か本人の言葉を混ぜる。
+- refs には、その文の根拠にした気づきのid(# のあとの6文字)を入れる(最大4つ)。メモや記録が根拠なら refs は空でよい。
+- 日々のメモ(思考メモ)は、本人のふだんの考えが分かる補助材料。気づきと同じ方向のことを裏づけるのに使い、メモだけを根拠に大きな結論を作らない。
+- 食い違い(tensions)は、材料の中で本当に食い違っている2つの考えだけ。無ければ空配列。
+- change は、前の版が渡されたときだけ「前は〜だったが、今は〜」の形で2〜3文。前の版が無ければ空文字。`;
+
+const PORTRAIT_CAREER = PORTRAIT_BASE + `
+
+【今回は「就活用のわたし」】仕事・働き方・就活に関係する材料だけを使う(恋愛の話は使わない)。
+story は5段: 原点(きっかけの経験) → 大事にしていること → 得意なこと(強み) → やりたいこと → 選ぶ場所(企業選びの軸)。
+label は段の名前を本人向けの言葉で(例「原点」「だから大事にしている」「だから得意」「だからやりたい」「だから選ぶ」)。
+
+【答えの形】JSONだけ:
+{"one_line":"一言でいうと(30字まで)","one_line_note":"その一言を支える理由1文",
+"story":[{"label":"","text":"","refs":[]}],
+"strengths":[{"name":"強みの名前(10字まで)","text":"どんな力か1文","episode":"根拠の出来事1文","refs":[]}],
+"cautions":[{"name":"","text":"弱み・クセと、どう付き合っているか1文","refs":[]}],
+"axis":[{"name":"軸の短い言葉","why":"自分の経験から、なぜか1文"}],
+"tensions":[{"text":"AとBが食い違っている、を1文","question":"どちらが本当か確かめる問い(〜?)"}],
+"gaps":[{"text":"何が足りないか1文","question":"それを埋める問い(〜?)"}],
+"shukatsu":{"pr":"自己PRの芯を2文(結論→根拠の出来事)","gakuchika":["ガクチカに使える話の題(最大3)"],"motive":"志望動機の型を2文(原点→やりたいこと→だからこの会社、の形。会社名は〇〇)","interview":["面接で聞かれそうで、まだ答えが弱い質問(最大3)"]},
+"change":""}
+strengths は最大3、cautions は最大2、axis は最大3、tensions は最大2、gaps は最大3。`;
+
+const PORTRAIT_WHOLE = PORTRAIT_BASE + `
+
+【今回は「人としてのわたし」(本人だけが見る)】キャリア・人生観・恋愛と人間関係・日々の気持ちの全部を使う。
+story は4〜6段: 原点(自分をつくった経験) → 大事にしていること → 幸せを感じるとき → 人との関わり方 → 心が動く/揺れるとき → これからどう生きたいか(材料が無い段は省く)。
+
+【答えの形】JSONだけ:
+{"one_line":"一言でいうと(30字まで)","one_line_note":"その一言を支える理由1文",
+"story":[{"label":"","text":"","refs":[]}],
+"strengths":[{"name":"らしさの名前(10字まで)","text":"1文","episode":"根拠の出来事1文","refs":[]}],
+"cautions":[{"name":"","text":"気をつけたいクセと、どう付き合っているか1文","refs":[]}],
+"values":[{"name":"大事にしていること(短く)","why":"経験から1文"}],
+"tensions":[{"text":"","question":""}],
+"gaps":[{"text":"","question":""}],
+"change":""}
+strengths は最大3、cautions は最大2、values は最大3、tensions は最大2、gaps は最大3。`;
+
+// deno-lint-ignore no-explicit-any
+async function buildPortrait(data: any, scope: 'career' | 'whole') {
+  const career = scope === 'career';
+  // deno-lint-ignore no-explicit-any
+  const ins: any[] = (data.insights || []).filter((i: any) => i.status === '今の考え' && (!career || i.theme === 'キャリア'));
+  if (ins.length < 3) return { error: 'too few' };
+  const insList = ins
+    .sort((a, b) => (b.confidence || 1) - (a.confidence || 1))
+    .slice(0, 160)
+    .map((i) => `#${String(i.id).slice(0, 6)} [${i.theme}/${i.kind}/${['', '仮', 'かなり確か', '確信'][i.confidence || 1]}] ${i.statement}`).join('\n');
+  // deno-lint-ignore no-explicit-any
+  const talks = (data.talks || []).filter((t: any) => !career || t.theme === 'キャリア').slice(0, 30).map((t: any) =>
+    `- [${t.theme} ${t.talked_on}] ${[t.headline || t.title, t.hypothesis && '仮説:' + t.hypothesis, t.evidence && '出来事:' + t.evidence, t.new_material && '経験:' + t.new_material, (t.quotes || []).length ? '本人の言葉:「' + t.quotes.slice(0, 3).join('」「') + '」' : ''].filter(Boolean).join(' / ')}`).join('\n');
+  // deno-lint-ignore no-explicit-any
+  const prof = (data.profile || []).filter((p: any) => p.body && (!career || p.theme === 'キャリア')).map((p: any) => `- [${p.theme}] ${p.body.replace(/\s+/g, ' ').slice(0, 400)}`).join('\n');
+
+  const { data: eps } = await db.from('shukatsu_episodes').select('title,category,period,situation,challenge,actions,result,numbers,learning,strengths,status').neq('status', '却下').limit(30);
+  // deno-lint-ignore no-explicit-any
+  const epList = (eps || []).map((e: any) => `- 【${e.title}】(${e.category || ''} ${e.period || ''}${e.status === '確認待ち' ? ' ・本人確認前' : ''}) ${[e.situation, e.challenge, e.actions, e.result, e.numbers, e.learning].filter(Boolean).join(' / ').slice(0, 420)}`).join('\n');
+
+  // 思考メモの、自分の考えが出ているメモ(内省・仕事・心がけ・疑問・日記)
+  const { data: tagRows } = await db.from('shikou_memo_records').select('id,data').eq('kind', 'tag').eq('deleted', false);
+  const want = career ? ['内省', '仕事', '心がけ', '疑問'] : ['内省', '仕事', '心がけ', '疑問', '日記', '発見'];
+  // deno-lint-ignore no-explicit-any
+  const tagIds = new Set((tagRows || []).filter((t: any) => want.includes(t.data?.name)).map((t: any) => t.data?.id || t.id));
+  const { data: noteRows } = await db.from('shikou_memo_records').select('data,updated_at').eq('kind', 'note').eq('deleted', false).order('updated_at', { ascending: false }).limit(400);
+  // deno-lint-ignore no-explicit-any
+  const memos = (noteRows || []).map((r: any) => r.data).filter((n: any) => n && (n.body || '').length >= 20 && (n.tagIds || []).some((id: string) => tagIds.has(id)))
+    .slice(0, 40)
+    // deno-lint-ignore no-explicit-any
+    .map((n: any) => `- (${n.dateKey || ''}) ${String(n.body).replace(/\s+/g, ' ').slice(0, 160)}`).join('\n');
+
+  const { data: prevRows } = await db.from('jibun_portrait').select('body,created_at').eq('scope', scope).order('created_at', { ascending: false }).limit(1);
+  const prev = prevRows && prevRows[0];
+  // deno-lint-ignore no-explicit-any
+  const prevText = prev ? `一言: ${prev.body.one_line}\n` + (prev.body.story || []).map((x: any) => `${x.label}: ${x.text}`).join('\n') : '';
+
+  const prompt = [
+    prof && `■ 本人の現在地(本人が書いた)\n${prof}`,
+    `■ 今の気づき(# のあとが refs に使うid。[テーマ/種類/確からしさ])\n${insList}`,
+    talks && `■ 話した記録(新しい順)\n${talks}`,
+    epList && `■ 経験(エピソード)\n${epList}`,
+    memos && `■ 日々のメモ(思考メモ・新しい順。補助材料)\n${memos}`,
+    prevText && `■ 前の版(${String(prev.created_at).slice(0, 10)})\n${prevText}`,
+  ].filter(Boolean).join('\n\n');
+
+  const o = await callGeminiRaw(prompt, career ? PORTRAIT_CAREER : PORTRAIT_WHOLE, 0.4);
+  if (!o || typeof o !== 'object' || !s(o.one_line) || !Array.isArray(o.story) || !o.story.length) return { error: 'ai failed' };
+
+  // 形をそろえる(余計なもの・存在しないidは落とす)
+  const known = new Set(ins.map((i) => String(i.id).slice(0, 6)));
+  const refs = (v: unknown) => (Array.isArray(v) ? v.map((x) => s(x).replace('#', '').toLowerCase()).filter((x) => known.has(x)).slice(0, 4) : []);
+  // deno-lint-ignore no-explicit-any
+  const arr = (v: unknown, n: number, f: (x: any) => any) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object').map(f).slice(0, n) : []);
+  const body: Rec = {
+    one_line: s(o.one_line).slice(0, 60),
+    one_line_note: s(o.one_line_note),
+    story: arr(o.story, 6, (x) => ({ label: s(x.label).slice(0, 20), text: s(x.text), refs: refs(x.refs) })).filter((x) => x.text),
+    strengths: arr(o.strengths, 3, (x) => ({ name: s(x.name).slice(0, 20), text: s(x.text), episode: s(x.episode), refs: refs(x.refs) })).filter((x) => x.name || x.text),
+    cautions: arr(o.cautions, 2, (x) => ({ name: s(x.name).slice(0, 20), text: s(x.text), refs: refs(x.refs) })).filter((x) => x.text),
+    tensions: arr(o.tensions, 2, (x) => ({ text: s(x.text), question: s(x.question) })).filter((x) => x.text),
+    gaps: arr(o.gaps, 3, (x) => ({ text: s(x.text), question: s(x.question) })).filter((x) => x.text),
+    change: prev ? s(o.change) : '',
+  };
+  if (career) {
+    body.axis = arr(o.axis, 3, (x) => ({ name: s(x.name).slice(0, 30), why: s(x.why) })).filter((x) => x.name);
+    const sk = o.shukatsu && typeof o.shukatsu === 'object' ? o.shukatsu : {};
+    const list = (v: unknown, n: number) => (Array.isArray(v) ? v.map(s).filter(Boolean).slice(0, n) : []);
+    body.shukatsu = { pr: s(sk.pr), gakuchika: list(sk.gakuchika, 3), motive: s(sk.motive), interview: list(sk.interview, 3) };
+  } else {
+    body.values = arr(o.values, 3, (x) => ({ name: s(x.name).slice(0, 30), why: s(x.why) })).filter((x) => x.name);
+  }
+  const { data: saved, error } = await db.from('jibun_portrait').insert({ scope, body, basis_count: ins.length }).select('id,scope,body,basis_count,created_at').single();
+  if (error) return { error: 'save failed' };
+  return { portrait: saved };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'post only' }, 405);
-  let body: { key?: string; text?: string; mode?: string } = {};
+  let body: { key?: string; text?: string; mode?: string; scope?: string } = {};
   try {
     body = await req.json();
   } catch {
     return json({ error: 'bad json' }, 400);
   }
   const suggest = body.mode === 'suggest';
+  const portrait = body.mode === 'portrait';
   const text = s(body.text);
-  if (!suggest && text.length < 30) return json({ error: 'too short' }, 400);
+  if (!suggest && !portrait && text.length < 30) return json({ error: 'too short' }, 400);
   if (text.length > 40000) return json({ error: 'too long' }, 400);
 
   // 合言葉の確認と、いまの気づき・問いの取り出し(どちらも jibun_api の load を通す)
   const { data, error } = await db.rpc('jibun_api', { p_key: body.key || '', p_action: 'load', p_args: {} });
   if (error || !data) return json({ error: 'bad key' }, 401);
+
+  if (portrait) {
+    // deno-lint-ignore no-explicit-any
+    const scope = (body as any).scope === 'whole' ? 'whole' : 'career';
+    const r = await buildPortrait(data, scope);
+    if (r.error) return json({ error: r.error }, r.error === 'too few' ? 400 : 502);
+    return json(r);
+  }
 
   // deno-lint-ignore no-explicit-any
   const insights: any[] = (data.insights || []).filter((i: any) => i.status === '今の考え' || i.status === '未解決').slice(0, 140);

@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CERTAINTY, shortDate, profileFor } from '../lib/jibun.js';
-import { LENSES, stageOf, talksOf, relatedFor, keywordsOf, thisMonth, addMonth, monthLabel, GENZAICHI_LABEL } from '../lib/jibunSession.js';
+import { LENSES, STYLES, readStyle, writeStyle, stageOf, talksOf, relatedFor, keywordsOf, thisMonth, addMonth, monthLabel, GENZAICHI_LABEL } from '../lib/jibunSession.js';
 import { ageLabel, isStale } from './JibunProfile.js';
 import { html, ThemeLabel, ThemeChips, Certainty, Sheet } from './jibunParts.js';
 
@@ -116,6 +116,7 @@ export function QuestionSheet({ q, data, onClose, onSave, onStart, onPaste, onOp
   const [theme, setTheme] = useState(q.theme);
   const [ai, setAi] = useState(readAi);
   const [lens, setLens] = useState('');
+  const [style, setStyle] = useState(readStyle);
   const [words, setWords] = useState(null);
   const talks = talksOf(q, data.talks);
   const rel = relatedFor(q, data);
@@ -175,12 +176,18 @@ export function QuestionSheet({ q, data, onClose, onSave, onStart, onPaste, onOp
 
       <${HypothesisBox} q=${q} onSave=${onSave} />
 
-      <button class="jibun-btn jibun-btn--wide jibun-btn--start" onClick=${() => onStart(q, { ai, lens })}>20分で掘る</button>
+      <button class="jibun-btn jibun-btn--wide jibun-btn--start" onClick=${() => onStart(q, { ai, lens, style })}>${style === 'deep' ? '20分で掘る' : 'この問いで話す'}</button>
       <div class="segmented">
         ${[['chatgpt', 'ChatGPT'], ['claude', 'Claude']].map(([k, label]) => html`
           <button key=${k} type="button" class=${`segmented__item${ai === k ? ' is-active' : ''}`} onClick=${() => pickAi(k)}>${label}</button>
         `)}
       </div>
+      <div class="segmented segmented--sub" aria-label="話し方">
+        ${STYLES.map((x) => html`
+          <button key=${x.key} type="button" class=${`segmented__item${style === x.key ? ' is-active' : ''}`} onClick=${() => { setStyle(x.key); writeStyle(x.key); }}>${x.label}</button>
+        `)}
+      </div>
+      <p class="jibun-hint">${style === 'deep' ? '仮説→出来事→反証を、10往復で一気に詰めます。' : '友だちと話す感じで。反応や見立てを返しながら、話の中で問いを突き詰めていきます。'}</p>
       <div class="jibun-row jibun-row--between">
         <button class="jibun-btn jibun-btn--plain" onClick=${() => onPaste(q)}>話した記録を貼る</button>
         ${q.status !== '今日' && !closed && html`<button class="jibun-btn jibun-btn--plain" onClick=${() => onSave(q, { ...edited(), status: '今日' }, '今日の問いにしました')}>今日はこれ</button>`}

@@ -18,7 +18,7 @@ export function SessionBar({ session, onWrap, onPaste, onReopen, onEnd }) {
   const clock = over ? '時間です' : `あと ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
   return html`
     <div class=${`jibun-card jibun-session${min >= 18 ? ' is-wrap' : ''}`}>
-      <div class="jibun-session__top"><b>${clock}</b><span>${phaseOf(min)}</span></div>
+      <div class="jibun-session__top"><b>${clock}</b><span>${phaseOf(min, session.style)}</span></div>
       <div class="jibun-session__bar"><i style=${{ width: Math.min(100, (min / SESSION_MIN) * 100) + '%' }}></i></div>
       <div class="jibun-session__q">${session.question}</div>
       <div class="jibun-row">

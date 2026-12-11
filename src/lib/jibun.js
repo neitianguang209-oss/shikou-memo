@@ -282,6 +282,12 @@ export async function structureText(text) {
   }));
 }
 
+// 「わたしの物語」を作り直してもらう(サーバーが jibun_portrait に保存して返す)
+export async function makePortrait(scope) {
+  const j = await callStructure({ mode: 'portrait', scope });
+  return j.portrait;
+}
+
 // 過去の記録から、まだ言葉になっていない問いの候補を出してもらう
 export async function suggestQuestions() {
   const j = await callStructure({ mode: 'suggest' });
@@ -379,7 +385,7 @@ export const SHUKATSU_MODES = [
   { key: 'axis', label: '軸を言葉にする', ask: '上のじぶん像から、企業選びの軸を3つの短い言葉にまとめて、それぞれ「なぜそう思うか(私の経験から)」を1文添えて。矛盾しているところがあれば指摘して、どっちが本当か私に質問して。' },
 ];
 
-export function shukatsuPrompt(insights, talks, mode, profile) {
+export function shukatsuPrompt(insights, talks, mode, profile, story) {
   const m = SHUKATSU_MODES.find((x) => x.key === mode) || SHUKATSU_MODES[0];
   const now = profile && profile.body.trim()
     ? `■ 私の就活の現在地(${dayOf(profile.updated_at)} 時点)\n${profile.body.trim()}\n\n` : '';
@@ -389,7 +395,7 @@ export function shukatsuPrompt(insights, talks, mode, profile) {
     .map((q) => `「${q}」`).join('');
   return `私は就活中の大学生です。日本語で、短めに返してください。
 
-${now}■ これまで自分と対話して分かった「じぶん像」((仮)は仮説、(確信)は何度も確かめたもの)
+${now}${story ? `■ じぶん像を筋道にまとめた「わたしの物語」\n${story}\n\n` : ''}■ これまで自分と対話して分かった「じぶん像」((仮)は仮説、(確信)は何度も確かめたもの)
 ${profileText(insights, { careerOnly: true }) || '(まだ少ない)'}
 ${eps ? `\n■ これまでに出たエピソード\n${eps}\n` : ''}${words ? `\n■ 私がよく使う言葉\n${words}\n` : ''}
 ■ お願い
