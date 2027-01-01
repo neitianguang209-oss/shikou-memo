@@ -53,7 +53,7 @@ function GenzaichiList({ data, theme, onSave }) {
   return html`
     <${Fold} id="p.now" open=${!!theme || stale > 0}>
       <summary>わたしの現在地${stale ? `(${stale}つ見直し時)` : ''}</summary>
-      <p class="jibun-hint">AIに話しかけるとき、問いのテーマの分だけ指示文に入ります。節目で直してね。</p>
+      <p class="jibun-hint">AIに話しかけるとき、問いのテーマの分だけ指示文に入ります。節目で直してください。</p>
       ${list.map((p) => html`<${Genzaichi} key=${p.theme + (p.updated_at || '')} p=${p} onSave=${onSave} />`)}
     <//>
   `;
@@ -85,11 +85,11 @@ export function Profile({ data, filter, onAddGap, onShukatsu, onCopy, onSaveProf
     ${!theme && html`<${Story} data=${data} scope=${scope} onScope=${onScope} onRemake=${onRemake} remaking=${remaking}
       onAddQuestion=${onAddQuestion} onShukatsu=${onShukatsu} onCopy=${onCopyText} />`}
     <${GenzaichiList} data=${data} theme=${theme} onSave=${onSaveProfile} />
-    ${groups.length === 0 ? html`<div class="jibun-empty">まだ気づきがありません。<br />問いについて話すと、ここに「じぶん像」ができていきます。</div>`
+    ${groups.length === 0 ? html`<div class="jibun-empty">まだ気づきがありません。<br />問いについて話すと、ここに気づきが並びます。</div>`
       : theme ? groups.map((g) => html`<${Group} key=${g.title} g=${g} />`)
       : html`
         <${Fold} id="p.kinds">
-          <summary>材料: 気づきを種類ごとに見る(${count})</summary>
+          <summary>種類ごとの気づき(${count})</summary>
           ${groups.map((g) => html`<${Group} key=${g.title} g=${g} />`)}
           <div class="jibun-row"><button class="jibun-btn jibun-btn--plain" onClick=${onCopy}>じぶん像(キャリア)をコピー</button></div>
         <//>
@@ -106,14 +106,14 @@ export function Profile({ data, filter, onAddGap, onShukatsu, onCopy, onSaveProf
     `}
     ${gaps.length > 0 && html`
       <${Fold} id="p.gaps">
-        <summary>まだ薄いところ(${gaps.length})</summary>
+        <summary>まだ記録がない項目(${gaps.length})</summary>
         ${gaps.map((k) => {
           const qText = GAP_QUESTIONS[k];
           const has = stock.has(qText);
           return html`
             <div key=${k} class="jibun-gap">
               <div><span class="jibun-gap__kind">${k}</span>${qText}</div>
-              <button class="jibun-btn jibun-btn--ghost jibun-btn--small" disabled=${has} onClick=${() => onAddGap(qText)}>${has ? '問いにある' : '問いに足す'}</button>
+              <button class="jibun-btn jibun-btn--ghost jibun-btn--small" disabled=${has} onClick=${() => onAddGap(qText)}>${has ? '追加済み' : '問いに追加'}</button>
             </div>
           `;
         })}

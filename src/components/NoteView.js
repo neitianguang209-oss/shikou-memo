@@ -1,5 +1,5 @@
 // 読む画面。来た道(パンくず)・本文・関連メモ・前後のメモ
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { swap } from '../lib/nav.js';
 import { useSwipe } from '../lib/motion.js';
 import { formatDateHeadingWithYear, formatTime, todayDateKey } from '../lib/format.js';
@@ -11,7 +11,8 @@ import { relatedNotes } from '../lib/related.js';
 import { LinkedText } from './LinkedText.js';
 import { Breadcrumbs } from './Breadcrumbs.js';
 import { Accordion } from './Accordion.js';
-import { MemoCard } from './MemoCard.js';
+import { MemoCard, MemoList } from './MemoCard.js';
+import { GhostReader, useShape } from './Ghost.js';
 import { Blank, Gate, html, ICON, useMemoData } from './ui.js';
 
 // 前後に送る並び。タグの中・月・探した結果から来たら、その中だけを行き来する
@@ -42,11 +43,13 @@ function Reader({ entry, note }) {
     if (next) swap({ type: 'note', noteId: next.id, from: entry.from, via: entry.via }, { type: 'pan', dir });
   }
   const swipe = useSwipe(step);
+  const box = useRef(null);
+  useShape('reader', box, (el) => ({ card: el.querySelector('.reader__card').offsetHeight, rows: [...el.querySelectorAll('.memo')].slice(0, 5).map((m) => m.offsetHeight) }), [note, related]);
 
   return html`
-    <div class="reader" ...${swipe}>
+    <div class="reader" ref=${box} ...${swipe}>
       <div data-pan>
-        <article class=${`reader__card${noteTags.length ? ' has-tag' : ''}`} data-dolly style=${noteTags.length ? tagColorVars(noteTags[0].colorKey) : null}>
+        <article class="reader__card" data-dolly>
           <div class="reader__date">${formatDateHeadingWithYear(note.dateKey)} ${formatTime(note.createdAt)}</div>
           <div class="reader__body"><${LinkedText} text=${note.body} /></div>
           ${(noteTags.length > 0 || src) && html`
@@ -60,7 +63,7 @@ function Reader({ entry, note }) {
           ${related.length > 0
             ? html`
               <${Accordion} id="related" title="関連メモ" aside=${`${related.length}件`} open=${true}>
-                ${related.map((r) => html`<${MemoCard} key=${r.note.id} note=${r.note} reason=${r.why} via="related" showDate=${true} />`)}
+                <${MemoList}>${related.map((r) => html`<${MemoCard} key=${r.note.id} note=${r.note} reason=${r.why} via="related" showDate=${true} />`)}<//>
               <//>
             `
             : html`<p class="u-note">このメモとはっきりつながるメモは、まだありません。</p>`}
@@ -85,7 +88,7 @@ export function NoteView({ entry }) {
   return html`
     <div class="page page--reader">
       <header class="page__head"><${Breadcrumbs} /></header>
-      <${Gate}>
+      <${Gate} ghost=${html`<${GhostReader} />`}>
         ${note
           ? html`<${Reader} key=${note.id} entry=${entry} note=${note} />`
           : html`<${Blank} text="このメモは見つかりません" sub="削除したか、別の端末で消したメモです。上の「ホーム」から戻れます。" />`}

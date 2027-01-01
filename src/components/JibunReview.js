@@ -1,13 +1,15 @@
 // 「ふりかえり」: 変わったところだけを、問いごとのカードで。時系列の一覧はいちばん下にたたむ
 import React, { useState } from 'react';
-import { themeStyle, shortDate } from '../lib/jibun.js';
+import { shortDate } from '../lib/jibun.js';
 import { monthReview, inventoryList, shaky, thisMonth, addMonth, monthLabel, isActive } from '../lib/jibunSession.js';
 import { html, ThemeLabel, Certainty, Fold } from './jibunParts.js';
+import { GO } from './ui.js';
 
 function ChangeCard({ c, onOpen }) {
   return html`
-    <button type="button" class="jibun-card jibun-change" style=${themeStyle(c.q.theme)} onClick=${() => onOpen(c.q)}>
-      <span class="jibun-meta"><${ThemeLabel} theme=${c.q.theme} />${c.q.status === '決着' ? '✓ 卒業' : ''}</span>
+    <button type="button" class="jibun-card jibun-change" onClick=${() => onOpen(c.q)}>
+      <span class="jibun-change__main">
+      <span class="jibun-meta"><${ThemeLabel} theme=${c.q.theme} />${c.q.status === '決着' ? '✓ 解決' : ''}</span>
       <span class="jibun-change__q">${c.q.question}</span>
       ${c.now && html`
         ${c.before && c.before.text !== c.now.text && html`<span class="jibun-change__before">前: ${c.before.text}</span>`}
@@ -19,12 +21,14 @@ function ChangeCard({ c, onOpen }) {
       ${c.fresh.slice(0, 3).map((i) => html`<span key=${i.id} class="jibun-change__line"><span class="jibun-op jibun-op--new">気づき</span>${i.statement}</span>`)}
       ${c.fresh.length > 3 && html`<span class="jibun-meta">ほか気づき${c.fresh.length - 3}件</span>`}
       ${c.counter && html`<span class="jibun-change__line jibun-change__sub">引っかかり: ${c.counter}</span>`}
-      ${c.open && html`<span class="jibun-change__line jibun-change__sub">次に掘る: ${c.open}</span>`}
+      ${c.open && html`<span class="jibun-change__line jibun-change__sub">次の問い: ${c.open}</span>`}
+      </span>
+      ${GO}
     </button>
   `;
 }
 
-// 月1の棚卸し: 古い考えを1件ずつ「今もそう思う / 言い直す / 卒業」。1回は8件まで
+// 1か月以上確かめていない考えを1件ずつ「今もそう / 言い直す / 今は違う」。1回は8件まで
 function Inventory({ insights, onReview }) {
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState(0);
@@ -39,21 +43,21 @@ function Inventory({ insights, onReview }) {
     setBusy(false);
   }
   if (!open) {
-    return html`<button class="jibun-card jibun-inv-start" onClick=${() => { setOpen(true); setDone(0); }}><b>今の考えの棚卸し</b><span>1か月以上確かめていない考えが${list.length}件</span></button>`;
+    return html`<button class="jibun-card jibun-inv-start" onClick=${() => { setOpen(true); setDone(0); }}><b>1か月以上確かめていない考え</b><span class="acc__aside">${list.length}件</span>${GO}</button>`;
   }
   if (!item || done >= 8) {
-    return html`<div class="jibun-card"><b>今回の棚卸しはここまで(${done}件)</b><p class="jibun-hint">下で「来月の問い」を1つ決めて締めましょう。</p></div>`;
+    return html`<div class="jibun-card"><b>${done}件を確かめました</b></div>`;
   }
   return html`
     <div class="jibun-card">
       <div class="jibun-meta"><${ThemeLabel} theme=${item.theme} />${item.kind} ・ ${done + 1}件目</div>
       ${text === null ? html`
         <div class="jibun-inv__q">${item.statement}</div>
-        <p class="jibun-hint">今も本当にそう思う?</p>
+        <p class="jibun-hint">今も本当にそう思いますか?</p>
         <div class="jibun-row">
           <button class="jibun-btn" disabled=${busy} onClick=${() => answer('keep')}>今もそう</button>
           <button class="jibun-btn jibun-btn--ghost" disabled=${busy} onClick=${() => setText(item.statement)}>言い直す</button>
-          <button class="jibun-btn jibun-btn--ghost" disabled=${busy} onClick=${() => answer('retire')}>卒業</button>
+          <button class="jibun-btn jibun-btn--ghost" disabled=${busy} onClick=${() => answer('retire')}>今は違う</button>
           <button class="jibun-btn jibun-btn--plain" onClick=${() => setOpen(false)}>中断</button>
         </div>
       ` : html`
@@ -74,19 +78,18 @@ function NextMonth({ data, onOpen, onSave }) {
     .sort((a, b) => Number(b.pinned) - Number(a.pinned) || (a.certainty || 0) - (b.certainty || 0) || b.times_talked - a.times_talked)
     .slice(0, 3);
   return html`
-    <div class="jibun-section">締め: ${monthLabel(next)}の問いを1つ</div>
+    <div class="jibun-section">${monthLabel(next)}の問いを選ぶ</div>
     <div class="jibun-card">
       ${chosen ? html`
-        <button type="button" class="jibun-log jibun-log--btn" onClick=${() => onOpen(chosen)}><span class="jibun-meta">決まりました</span><span>${chosen.question}</span></button>
-        <button class="jibun-btn jibun-btn--plain jibun-btn--small" onClick=${() => onSave(chosen, { month_of: '' }, '選び直せます', true)}>選び直す</button>
+        <button type="button" class="jibun-log jibun-log--btn jibun-log--go" onClick=${() => onOpen(chosen)}><span class="jibun-log__main"><span class="jibun-meta">選んだ問い</span><span>${chosen.question}</span></span>${GO}</button>
+        <button class="jibun-btn jibun-btn--plain jibun-btn--small" onClick=${() => onSave(chosen, { month_of: '' }, `${monthLabel(next)}の問いから外しました`, true)}>選び直す</button>
       ` : candidates.length ? html`
         ${candidates.map((q) => html`
           <div key=${q.id} class="jibun-gap">
             <div><${ThemeLabel} theme=${q.theme} />${q.question}</div>
-            <button class="jibun-btn jibun-btn--ghost jibun-btn--small" onClick=${() => onSave(q, { month_of: next }, `${monthLabel(next)}の問いにしました`, true)}>これ</button>
+            <button class="jibun-btn jibun-btn--ghost jibun-btn--small" onClick=${() => onSave(q, { month_of: next }, `${monthLabel(next)}の問いにしました`, true)}>選ぶ</button>
           </div>
         `)}
-        <p class="jibun-hint">ほかの問いは、開いて下の「${monthLabel(next)}の問いにする」で選べます。</p>
       ` : html`<p class="jibun-hint">問いを開いて「${monthLabel(next)}の問いにする」で選べます。</p>`}
     </div>
   `;
@@ -109,12 +112,12 @@ export function Review({ data, inFilter, filter, onOpen, onSave, onReview, onPas
       <button aria-label="次の月" disabled=${ym >= now} onClick=${() => setYm(addMonth(ym, 1))}>›</button>
     </div>
     ${weak.length > 0 && html`
-      <div class="jibun-section">大事なのに、まだあやふや</div>
+      <div class="jibun-section">大事で、まだ確かでない問い</div>
       <div class="jibun-card jibun-card--list">
         ${weak.map((q) => html`
           <button key=${q.id} type="button" class="jibun-q" onClick=${() => onOpen(q)}>
-            <span class="jibun-q__bar" style=${themeStyle(q.theme)}></span>
-            <span class="jibun-q__main"><span class="jibun-q__text">${q.question}</span><span class="jibun-q__answer">${q.hypothesis ? html`→ ${q.hypothesis} <${Certainty} value=${q.certainty} label=${false} />` : 'まだ仮説がない'}</span></span>
+            <span class="jibun-q__main"><span class="jibun-q__text">${q.question}</span><span class="jibun-q__answer">${q.hypothesis ? html`→ ${q.hypothesis} <${Certainty} value=${q.certainty} label=${false} />` : 'まだ仮説がない'}</span><span class="jibun-meta"><${ThemeLabel} theme=${q.theme} /></span></span>
+            ${GO}
           </button>
         `)}
       </div>

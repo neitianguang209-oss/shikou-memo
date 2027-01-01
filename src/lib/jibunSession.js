@@ -289,12 +289,12 @@ export function phaseOf(min, style) {
     if (min < 14) return '角度を変えてみる';
     if (min < 18) return 'つながりと反対の見方';
   } else {
-    if (min < 3) return '仮説をぶつける';
+    if (min < 3) return '仮説を伝える';
     if (min < 9) return '出来事を1つに絞る';
-    if (min < 14) return '3つの切り口で掘る';
+    if (min < 14) return '3つの切り口で考える';
     if (min < 18) return '反証と食い違い';
   }
-  if (min < SESSION_MIN) return 'そろそろ「まとめて」';
+  if (min < SESSION_MIN) return 'もうすぐ「まとめて」と送る時間';
   return '時間です。まとめをもらう';
 }
 

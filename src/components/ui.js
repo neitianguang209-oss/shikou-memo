@@ -21,10 +21,8 @@ export const ICON = {
   check: line(html`<path d="M5 12.5l4.5 4.5L19 7.5" />`, 3),
 };
 
-// 出る場所を先に取っておく薄い枠(読み込み中)
-export function Skeleton({ count = 3 }) {
-  return html`<div class="u-skel" role="status" aria-label="読み込み中">${Array.from({ length: count }, (_, i) => html`<div key=${i} class="u-skel__card"><i></i><i></i></div>`)}</div>`;
-}
+// 行の右端の「›」(押すと開く印)
+export const GO = html`<span class="go" aria-hidden="true">${ICON.right}</span>`;
 
 // 空・エラーのときに「何をすればよいか」とボタンを出す
 export function Blank({ text, sub, action, onAction }) {
@@ -37,10 +35,10 @@ export function Blank({ text, sub, action, onAction }) {
   `;
 }
 
-// メモを使う画面の共通の入口: エラー → もう一度、読み込み中 → 薄い枠、それ以外は中身
-export function Gate({ children }) {
+// メモを使う画面の共通の入口: エラー → 読み込み直す、読み込み中 → その画面と同じ形の灰色の枠(ghost)、それ以外は中身
+export function Gate({ ghost, children }) {
   const { failed, retry, ready } = useMemoData();
-  if (failed) return html`<${Blank} text="メモを読み込めませんでした" sub="この端末の中のメモは消えていません。" action="もう一度" onAction=${retry} />`;
-  if (!ready) return html`<div class="u-pad"><${Skeleton} /></div>`;
+  if (failed) return html`<${Blank} text="メモを読み込めませんでした" sub="この端末の中のメモは消えていません。" action="読み込み直す" onAction=${retry} />`;
+  if (!ready) return ghost || null;
   return children;
 }

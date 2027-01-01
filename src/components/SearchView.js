@@ -6,7 +6,8 @@ import { todayDateKey } from '../lib/format.js';
 import { tagColorVars } from '../lib/tagColors.js';
 import { sourceOf, sourceText, SOURCE_KINDS } from '../lib/sources.js';
 import { addDays, byNew, byOld, groupBy, monthText } from '../lib/stats.js';
-import { MemoCard, normalize } from './MemoCard.js';
+import { MemoCard, MemoList, normalize } from './MemoCard.js';
+import { GhostFind, readGroups, useShape } from './Ghost.js';
 import { Accordion } from './Accordion.js';
 import { Dropdown } from './Dropdown.js';
 import { RadioChips } from './Choice.js';
@@ -46,6 +47,7 @@ function Body({ query, setQuery }) {
   // 絞っていたタグが消えていたら、絞っていないことにする
   const tag = tagPick === NONE || tags.some((t) => t.id === tagPick) ? tagPick : '';
   const word = query.trim();
+  const box = useRef(null);
 
   const list = useMemo(() => {
     const today = todayDateKey();
@@ -98,6 +100,8 @@ function Body({ query, setQuery }) {
     if (filters.length) groups = groups.filter((g) => g.l.length);
   }
 
+  useShape('find', box, readGroups, [groups.length, group, word, notes]);
+
   if (!notes.length) return html`<${Blank} text="まだメモがありません" action="書く" onAction=${() => write()} />`;
   return html`
     <div class="find__bar">
@@ -119,9 +123,9 @@ function Body({ query, setQuery }) {
           <p class="u-blank__sub">外すと出てくるかもしれません。</p>
           <div class="u-row">${filters.map((f) => html`<button key=${f.label} type="button" class="u-btn u-btn--quiet" onClick=${f.off}>${f.label}を外す</button>`)}</div>
         </div>
-      ` : word ? list.map((n) => html`<${MemoCard} key=${n.id} note=${n} query=${word} from=${from} showDate=${true} />`) : html`
+      ` : word ? html`<${MemoList}>${list.map((n) => html`<${MemoCard} key=${n.id} note=${n} query=${word} from=${from} showDate=${true} />`)}<//>` : html`
         <${RadioChips} label="まとめ方" options=${[{ key: 'tag', label: 'タグ別' }, { key: 'month', label: '月別' }]} value=${group} onChange=${setGroup} />
-        ${groups.map((g) => html`
+        ${groups.length > 0 && html`<div class="surface" ref=${box}>${groups.map((g) => html`
           <${Accordion}
             key=${g.key}
             id=${`find.${g.key}`}
@@ -131,11 +135,11 @@ function Body({ query, setQuery }) {
           >
             ${() => html`
               ${g.l.length === 0 && html`<p class="u-note">このタグのメモはまだありません。</p>`}
-              ${g.l.slice(0, PEEK).map((n) => html`<${MemoCard} key=${n.id} note=${n} from=${{ ids: g.l.map((x) => x.id) }} showDate=${true} />`)}
-              <button type="button" class="acc__all" onClick=${g.open}>${filters.length ? '絞らずに、この中をすべて見る' : g.l.length > PEEK ? `${g.l.length}件すべて見る` : 'この中を開く'}${ICON.right}</button>
+              ${g.l.length > 0 && html`<${MemoList}>${g.l.slice(0, PEEK).map((n) => html`<${MemoCard} key=${n.id} note=${n} from=${{ ids: g.l.map((x) => x.id) }} showDate=${true} />`)}<//>`}
+              <button type="button" class="acc__all" onClick=${g.open}>${filters.length ? '絞らずに一覧を開く' : g.l.length > PEEK ? `${g.l.length}件すべて見る` : '一覧を開く'}${ICON.right}</button>
             `}
           <//>
-        `)}
+        `)}</div>`}
         ${group === 'tag' && html`<button type="button" class="u-btn u-btn--quiet u-btn--wide" onClick=${() => openFromMenu({ type: 'tags' })}>タグを作る・直す</button>`}
       `}
     </div>
@@ -167,7 +171,7 @@ export function SearchView() {
           ${query && html`<button type="button" class="search-box__clear" onClick=${() => { setQuery(''); input.current && input.current.focus(); }} aria-label="検索語を消す">${ICON.close}</button>`}
         </div>
       </header>
-      <${Gate}><${Body} query=${late} setQuery=${setQuery} /><//>
+      <${Gate} ghost=${html`<${GhostFind} />`}><${Body} query=${late} setQuery=${setQuery} /><//>
     </div>
   `;
 }

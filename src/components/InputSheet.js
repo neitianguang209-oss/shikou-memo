@@ -2,8 +2,9 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as db from '../lib/db.js';
 import { formatDateHeading, formatTime, todayDateKey, uuid } from '../lib/format.js';
 import { tagColorVars } from '../lib/tagColors.js';
-import { TagEditorModal } from './TagEditorModal.js';
-import { ActionSheet } from './ActionSheet.js';
+import { TagFields } from './TagEditorModal.js';
+import { Ask } from './Modal.js';
+import { GhostChips, rememberTags } from './Ghost.js';
 import { SourcePicker } from './SourcePicker.js';
 import { useLayer } from '../lib/nav.js';
 import { Accordion } from './Accordion.js';
@@ -84,7 +85,9 @@ export function InputSheet({
   const [targetDate, setTargetDate] = useState(mode === 'edit' ? note.dateKey : dateKey);
   const [showTagCreator, setShowTagCreator] = useState(false);
   const [showNotice, setShowNotice] = useState(!!notice);
-  const [confirmClose, setConfirmClose] = useState(false);
+  // 閉じる・送る前に聞くこと: { kind: 'note' } = 直した中身 / { kind: 'tag', next } = 名前を打ったまま追加していないタグ
+  const [asking, setAsking] = useState(null);
+  const tagApi = useRef(null);
   const [error, setError] = useState('');
   // どこから(きっかけ)。編集では今の印、読書記録・あさよみから届いたときはその印から始める
   const baseSource = mode === 'edit' ? note.source : (noteExtra && noteExtra.source);
@@ -150,6 +153,11 @@ export function InputSheet({
     };
   }, []);
 
+  useEffect(() => { rememberTags(allTags.length); }, [allTags.length]);
+  // 開いたタグの欄が、小窓の下に隠れないように見える所まで動かす
+  const makerRef = useRef(null);
+  useEffect(() => { if (showTagCreator && makerRef.current) makerRef.current.scrollIntoView({ block: 'nearest' }); }, [showTagCreator]);
+
   // 中身に合わせて入力欄の高さを伸ばす(上限は CSS。超えたら中でスクロール)
   useLayoutEffect(() => {
     const el = textareaRef.current;
@@ -175,20 +183,47 @@ export function InputSheet({
         || JSON.stringify(sourceOf(note)) !== JSON.stringify(source));
   }
 
+  // 確認は上の段に出る。先にキーボードをしまう
+  function ask(a) {
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    setAsking(a);
+  }
+  const tagPending = () => !!tagApi.current && tagApi.current.dirty();
+
   function requestClose() {
+    if (asking) { setAsking(null); return; }
+    if (tagPending()) { ask({ kind: 'tag', next: finishClose }); return; }
+    finishClose();
+  }
+
+  // added: 閉じる直前に追加したタグ
+  function finishClose({ added } = {}) {
     const text = currentBody();
     if (mode === 'edit') {
-      if (isDirty() && text.trim()) {
-        // 確認は画面の下に出るので、先にキーボードをしまう
-        textareaRef.current && textareaRef.current.blur();
-        setConfirmClose(true);
-        return;
-      }
+      if ((isDirty() || added) && text.trim()) { ask({ kind: 'note' }); return; }
       onClose();
       return;
     }
-    onUnsent && onUnsent(text, selectedTagIds);
+    onUnsent && onUnsent(text, added ? [...selectedTagIds, added.id] : selectedTagIds);
     onClose();
+  }
+
+  async function addTagThen(next) {
+    const added = await tagApi.current.save();
+    setAsking(null);
+    if (added) next({ added });
+  }
+  function dropTagThen(next) {
+    setShowTagCreator(false);
+    setAsking(null);
+    next({ dropped: true });
+  }
+
+  async function onTagSaved(newTag) {
+    setShowTagCreator(false);
+    // 作ったタグはそのまま選んだ状態にする
+    setSelectedTagIds((prev) => (prev.includes(newTag.id) ? prev : [...prev, newTag.id]));
+    await onTagsChanged();
   }
 
   useLayer(requestClose);
@@ -218,10 +253,12 @@ export function InputSheet({
     setSelectedTagIds([id, ...list.slice(1).filter((x) => x !== id && !mentioned.includes(x))]);
   }
 
-  async function handleSend() {
+  async function handleSend({ added, dropped } = {}) {
+    if (!added && !dropped && tagPending()) { ask({ kind: 'tag', next: handleSend }); return; }
     const pulled = pullTagMentions(currentBody(), allTags);
     const trimmed = pulled.text.trim();
     const tagIdsToSave = [...selectedTagIds, ...pulled.ids.filter((id) => !selectedTagIds.includes(id))];
+    if (added && !tagIdsToSave.includes(added.id)) tagIdsToSave.push(added.id);
     if (!trimmed) {
       setBody(currentBody());
       textareaRef.current && textareaRef.current.focus();
@@ -263,7 +300,7 @@ export function InputSheet({
       onSaved(saved);
       onClose();
     } catch (e) {
-      setConfirmClose(false);
+      setAsking(null);
       setError('保存できませんでした。もう一度お試しください');
     } finally {
       sendingRef.current = false;
@@ -302,6 +339,16 @@ export function InputSheet({
   const showBackToToday = mode === 'create' && !isTodayTarget;
   const sendLabel = submitLabel || (mode === 'create' ? '送信' : '保存');
 
+  const tagMaker = showTagCreator ? html`
+    <div class="tag-maker" ref=${makerRef} role="group" aria-label="新しいタグ">
+      <${TagFields} mode="create" existingTags=${allTags} onSaved=${onTagSaved} api=${tagApi} />
+      <div class="tag-maker__row">
+        <button type="button" class="ask__btn" onClick=${() => setShowTagCreator(false)}>やめる</button>
+        <button type="button" class="ask__btn is-primary" onClick=${() => tagApi.current.save()}>追加</button>
+      </div>
+    </div>
+  ` : html`<button type="button" class="choice__new" onClick=${() => setShowTagCreator(true)}>＋ 新しいタグ</button>`;
+
   return html`
     <div class="overlay overlay--top" ref=${overlayRef} onClick=${(e) => { if (e.target === e.currentTarget) requestClose(); }}>
       <div class="input-sheet" role="dialog" aria-label=${mode === 'create' ? '新しいメモ' : 'メモを編集'}>
@@ -323,13 +370,23 @@ export function InputSheet({
           <button
             class=${`input-sheet__send${canSend ? '' : ' is-empty'}`}
             aria-disabled=${!canSend}
-            onClick=${handleSend}
+            onClick=${() => handleSend()}
           >
             <span>${sendLabel}</span>
             ${mode === 'create' && SEND_ICON}
           </button>
         </div>
-        <div class="input-sheet__body">
+        ${asking && asking.kind === 'note' && html`<${Ask} message="変更がまだ保存されていません" actions=${[
+          { label: '捨てる', run: onClose },
+          { label: '編集を続ける', stay: true, run: () => setAsking(null) },
+          { label: '保存する', primary: true, run: () => handleSend() },
+        ]} />`}
+        ${asking && asking.kind === 'tag' && html`<${Ask} message="新しいタグがまだ追加されていません" actions=${[
+          { label: '追加しない', run: () => dropTagThen(asking.next) },
+          { label: '編集を続ける', stay: true, run: () => setAsking(null) },
+          { label: '追加する', primary: true, run: () => addTagThen(asking.next) },
+        ]} />`}
+        <div class="input-sheet__body" onFocus=${() => { if (asking) setAsking(null); }}>
           ${(sourceLabel || onDiscard) && html`
             <div class="input-sheet__top">
               ${sourceLabel && !source && html`<div class="input-sheet__source">${BOOK_ICON}<span>${sourceLabel}</span></div>`}
@@ -359,47 +416,26 @@ export function InputSheet({
             onKeyDown=${handleKeyDown}
             placeholder=${placeholder || mode === 'create' ? placeholder || 'いま考えていること（#タグ名 でタグも付く）' : ''}
           ></textarea>
-          ${error && html`<div class="input-sheet__error" role="alert">${error}</div>`}
-          ${allTags.length === 0 && tagsLoading ? html`<span class="input-sheet__tags-loading">タグを読み込んでいます…</span>` : html`
+          <div class="input-sheet__error" role="alert">${error}</div>
+          ${allTags.length === 0 && tagsLoading ? html`
+            <div class="sheet-part"><div class="sheet-part__name">種類</div><${GhostChips} /></div>
+            <div class="acc acc--plain ghost" aria-hidden="true"><div class="acc__head"><span class="acc__title">ほかのタグも付ける</span></div></div>
+          ` : html`
             <div class="sheet-part">
-              <div class="sheet-part__name">種類<small>1つ選ぶ。もう一度押すと外れます</small></div>
+              <div class="sheet-part__name">種類</div>
               ${allTags.length > 0 && html`<${RadioChips} label="種類" options=${allTags.map(tagOption)} value=${kindId} onChange=${pickKind} canClear=${true} />`}
-              ${allTags.length === 0 && html`<button type="button" class="choice__new" onClick=${() => setShowTagCreator(true)}>＋ タグを作る</button>`}
+              ${allTags.length === 0 && tagMaker}
             </div>
             ${allTags.length > 0 && html`
               <${Accordion} id=${mode === 'edit' && moreIds.length ? 'moretags.used' : 'moretags'} title="ほかのタグも付ける" aside=${moreIds.length ? `${moreIds.length}個` : null} open=${mode === 'edit' && moreIds.length > 0} plain=${true}>
                 <${CheckChips} label="ほかのタグ" options=${allTags.filter((t) => t.id !== kindId).map(tagOption)} values=${moreIds} onToggle=${toggleTag} />
-                <button type="button" class="choice__new" onClick=${() => setShowTagCreator(true)}>＋ 新しいタグ</button>
+                ${tagMaker}
               <//>
             `}
           `}
           <${SourcePicker} value=${source} onChange=${setSource} />
         </div>
       </div>
-      ${showTagCreator && html`
-        <${TagEditorModal}
-          mode="create"
-          existingTags=${allTags}
-          onClose=${() => setShowTagCreator(false)}
-          onSaved=${async (newTag) => {
-            setShowTagCreator(false);
-            // 作ったタグはそのまま選んだ状態にする
-            if (newTag) setSelectedTagIds((prev) => (prev.includes(newTag.id) ? prev : [...prev, newTag.id]));
-            await onTagsChanged();
-          }}
-        />
-      `}
-      ${confirmClose && html`
-        <${ActionSheet}
-          message="変更がまだ保存されていません"
-          cancelLabel="編集を続ける"
-          onClose=${() => setConfirmClose(false)}
-          actions=${[
-            { label: '変更を保存する', onSelect: () => handleSend() },
-            { label: '変更を捨てる', danger: true, onSelect: () => onClose() },
-          ]}
-        />
-      `}
     </div>
   `;
 }

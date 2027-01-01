@@ -11,9 +11,10 @@ import { Overview } from './components/Overview.js';
 import { WeekReview } from './components/WeekReview.js';
 import { TagManageView } from './components/TagManageView.js';
 import { MenuDrawer, syncNeedsCare } from './components/MenuDrawer.js';
+import { SyncNotice } from './components/SyncNotice.js';
 import { ActionSheet } from './components/ActionSheet.js';
 import { ConfirmDialog } from './components/ConfirmDialog.js';
-import { html, MemoContext } from './components/ui.js';
+import { GO, html, MemoContext } from './components/ui.js';
 import { useNav, screenKey, takeMotion, getScroll, setScroll, push, back, goTab, goRoot } from './lib/nav.js';
 import { enterScreen, rectOf } from './lib/motion.js';
 import { shortWords } from './lib/stats.js';
@@ -21,29 +22,12 @@ import * as db from './lib/db.js';
 import { getSyncState, onRemoteData, onSyncState, syncNow } from './lib/sync.js';
 import { takeLinkedDraft, readInbox, addToInbox, removeFromInbox, sourceLabel, draftBody } from './lib/inbox.js';
 import { readUnsent, writeUnsent, clearUnsent } from './lib/unsent.js';
-import { takeKeyFromHash, writeKey, readKey } from './lib/jibun.js';
+import { takeKeyFromHash, readKey } from './lib/jibun.js';
 import { readNoteStyle, writeNoteStyle, readQuickOpen, writeQuickOpen } from './lib/prefs.js';
 import { todayDateKey } from './lib/format.js';
 
 // これより長く離れてから戻ってきたら「新しく書きに来た」とみなして入力画面を出す
 const AWAY_MS = 10 * 60 * 1000;
-
-// 日記の同期は合言葉で守る。この端末でまだ入っていない・ちがうときに出す
-function SyncKeyCard({ wrong }) {
-  // 合言葉は全アプリ共通の入力画面(aikotoba.js)で入れる
-  const open = async () => {
-    const k = await window.Aikotoba?.ask({ app: '思考メモ', wrong });
-    if (k) writeKey(k);
-  };
-  return html`
-    <div class="sync-key">
-      <p>${wrong ? 'この端末の合言葉が古くなっています。新しい合言葉を入れてください。' : 'クラウドの保存は合言葉で守っています。どのアプリとも同じ合言葉を、この端末で1回だけ入れてください。それまで書いたメモは、この端末に残ります。'}</p>
-      <div class="sync-key__row">
-        <button type="button" onClick=${open}>合言葉を入れる</button>
-      </div>
-    </div>
-  `;
-}
 
 // '#new' か '#new=本文' で開かれたら、その本文で入力画面を出す(ショートカット・ホーム画面の長押しから)
 function takeNewFromHash() {
@@ -452,7 +436,6 @@ export function App() {
     <${MemoContext.Provider} value=${shared}>
     <div class="app">
       <div class="app-body" ref=${bodyRef} onScroll=${(e) => { if (e.target === e.currentTarget) setScroll(keyRef.current, e.currentTarget.scrollTop); }}>
-        ${sync.phase === 'nokey' && view !== 'jibun' && !entry && html`<${SyncKeyCard} wrong=${sync.error === 'bad key'} />`}
         <div class="screen" key=${key} ref=${screenRef}>
         ${Screen && html`<${Screen} entry=${entry} />`}
         ${!entry && view === 'home' && html`<${HomeView}
@@ -460,8 +443,6 @@ export function App() {
           onJumpConsumed=${() => setHomeJump(null)}
           sync=${sync}
           noteStyle=${noteStyle}
-          drafts=${drafts}
-          onOpenDraft=${(d) => openDraft(d, 'inbox')}
           onViewDate=${(k) => { viewedDateRef.current = k; }}
         />`}
         ${view === 'jibun' && html`<${JibunView}
@@ -482,6 +463,14 @@ export function App() {
         />`}
         </div>
       </div>
+      ${!entry && view === 'home' && drafts.length > 0 && html`
+        <button type="button" class="inbox-banner" onClick=${() => openDraft(drafts[0], 'inbox')}>
+          <span class="inbox-banner__count">${drafts.length}</span>
+          <span class="inbox-banner__text">読書メモから届いています</span>
+          ${GO}
+        </button>
+      `}
+      ${(entry ? entry.type !== 'settings' : view !== 'jibun') && html`<${SyncNotice} sync=${sync} />`}
       <${BottomNav} active=${view} onChange=${pickTab} onWrite=${() => openComposer()} menuOpen=${menuOpen} badge=${syncNeedsCare(sync)} />
       ${menuOpen && html`<${MenuDrawer} sync=${sync} onClose=${() => setMenuOpen(false)} />`}
       ${actionNote && html`

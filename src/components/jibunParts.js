@@ -40,9 +40,9 @@ export function Certainty({ value, label }) {
 }
 
 // 本体だけがスクロールし、下の足は動かないカード。書きかけ(dirty)があれば閉じる前に聞く
-export function Sheet({ label, title, onClose, dirty, foot, children }) {
+export function Sheet({ label, title, onClose, dirty, onKeep, foot, children }) {
   return html`
-    <${Modal} label=${label || title} title=${title} place="full" className="jibun-sheet jibun-sheet--fixed-foot" onClose=${onClose} dirty=${dirty}>
+    <${Modal} label=${label || title} title=${title} place="full" className="jibun-sheet jibun-sheet--fixed-foot" onClose=${onClose} dirty=${dirty} onKeep=${onKeep}>
       ${(close) => html`
         <div class="jibun-sheet__body">${children}</div>
         <div class="jibun-sheet__foot jibun-row jibun-row--between">${typeof foot === 'function' ? foot(close) : foot}</div>

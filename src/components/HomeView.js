@@ -3,7 +3,8 @@ import { Calendar } from './Calendar.js';
 import { NoteItem } from './NoteItem.js';
 import { Carousel } from './Carousel.js';
 import { Words } from './Words.js';
-import { Blank, html, Skeleton, useMemoData } from './ui.js';
+import { Blank, GO, html, useMemoData } from './ui.js';
+import { GhostHome, readHome, useShape } from './Ghost.js';
 import { syncNow } from '../lib/sync.js';
 import { useUi } from '../lib/uiState.js';
 import { pan, play, reduced, rectOf, useSwipe, MS } from '../lib/motion.js';
@@ -17,14 +18,6 @@ const MINI_BAR_HEIGHT = 104;
 const CHEVRON_UP = html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 15 12 9 18 15" /></svg>`;
 const CHEVRON_DOWN = html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>`;
 
-function syncWaitingText(sync) {
-  if (!sync || sync.pending === 0) return '';
-  if (sync.phase === 'nokey') return `未送信 ${sync.pending}件 · 合言葉を入れると送ります`;
-  if (sync.phase === 'offline') return `未送信 ${sync.pending}件 · 電波が戻ったら自動で送ります`;
-  if (sync.phase === 'error') return `未送信 ${sync.pending}件 · 自動でやり直しています`;
-  return '';
-}
-
 // 別の画面へ行って戻っても、見ていた日のまま(今日を見ていたなら、日付が変わっても今日)
 let kept = null;
 function startDay() {
@@ -37,31 +30,40 @@ function ReviewCard({ c }) {
   if (c.type === 'week') {
     return html`
       <button type="button" class="rev" onClick=${(e) => openWeek(c.start, e.currentTarget)}>
-        <span class="rev__label">${c.label}</span>
-        <b class="rev__big">${c.count}件・${c.days}日</b>
-        <span class="rev__sub">${weekRange(c.start)}に書いたメモ。押すと、この週の言葉と日ごとのメモが開きます。</span>
+        <span class="rev__main">
+          <span class="rev__label">${c.label}</span>
+          <b class="rev__big">${c.count}件・${c.days}日</b>
+          <span class="rev__sub">${weekRange(c.start)}</span>
+        </span>
+        ${GO}
       </button>
     `;
   }
   if (c.type === 'tag') {
     return html`
-      <button type="button" class="rev has-tag" style=${tagColorVars(c.tag.colorKey)} onClick=${(e) => openTag(c.tag.id, e.currentTarget)}>
-        <span class="rev__label">${c.label}</span>
-        <b class="rev__big">#${c.tag.name}<small>2週間で${c.count}件</small></b>
-        <span class="rev__sub">${shortWords(c.note.body, 50)}</span>
+      <button type="button" class="rev" onClick=${(e) => openTag(c.tag.id, e.currentTarget)}>
+        <span class="rev__main" style=${tagColorVars(c.tag.colorKey)}>
+          <span class="rev__label">${c.label}</span>
+          <b class="rev__big"><i class="tag-dot tag-dot--lg"></i>#${c.tag.name}<small>2週間で${c.count}件</small></b>
+          <span class="rev__sub">${shortWords(c.note.body, 50)}</span>
+        </span>
+        ${GO}
       </button>
     `;
   }
   const main = tags.find((t) => t.id === mainTagId(c.note));
   return html`
-    <button type="button" class=${`rev${main ? ' has-tag' : ''}`} style=${main ? tagColorVars(main.colorKey) : null} onClick=${(e) => openNote(c.note, { el: e.currentTarget })}>
-      <span class="rev__label">${c.label}<small>${formatDateHeading(c.note.dateKey)}</small></span>
-      <${Words} text=${shortWords(c.note.body)} place=${`home.${c.key}`} />
+    <button type="button" class="rev" onClick=${(e) => openNote(c.note, { el: e.currentTarget })}>
+      <span class="rev__main" style=${main ? tagColorVars(main.colorKey) : null}>
+        <span class="rev__label"><span>${main && html`<i class="tag-dot"></i>`}${c.label}</span><small>${formatDateHeading(c.note.dateKey)}</small></span>
+        <${Words} text=${shortWords(c.note.body)} place=${`home.${c.key}`} />
+      </span>
+      ${GO}
     </button>
   `;
 }
 
-export function HomeView({ jump, onJumpConsumed, sync, noteStyle, drafts, onOpenDraft, onViewDate }) {
+export function HomeView({ jump, onJumpConsumed, sync, noteStyle, onViewDate }) {
   const { notes: allNotes, tags, ready, failed, retry, openNote, openOverview, noteActions, write } = useMemoData();
   const [selectedDateKey, setSelectedDateKey] = useState(() => (jump ? jump.dateKey : startDay()));
   const [today, setToday] = useState(todayDateKey());
@@ -297,15 +299,17 @@ export function HomeView({ jump, onJumpConsumed, sync, noteStyle, drafts, onOpen
   }
 
   const isToday = selectedDateKey === today;
-  const waiting = syncWaitingText(sync);
   const showFirstSync = ready && dayTagIds.size === 0 && sync && !sync.everSynced;
   const showEmpty = ready && notes.length === 0 && !showFirstSync;
   const variant = noteStyle || 'bubble';
   // この日に書いた種類。下へ送っても上に残る
   const kinds = tags.map((t) => ({ t, n: notes.filter((x) => mainTagId(x) === t.id).length })).filter((x) => x.n);
-  const daySum = notes.length > 0 && html`
-    <div class="day-sum"><span>${notes.length}件</span>${kinds.map(({ t, n }) => html`<span key=${t.id} style=${tagColorVars(t.colorKey)}><i class="tag-dot"></i>${t.name} ${n}</span>`)}</div>
+  // 0件の日も同じ高さで出す(日を替えても下の一覧が上下しないように)
+  const daySum = html`
+    <div class="day-sum" data-noswipe><span>${ready ? `${notes.length}件` : '\u00a0'}</span>${kinds.map(({ t, n }) => html`<span key=${t.id} style=${tagColorVars(t.colorKey)}><i class="tag-dot"></i>${t.name} ${n}</span>`)}</div>
   `;
+
+  useShape('home', listRef, (el) => (ready ? { day: selectedDateKey, rows: readHome(el) } : null), [ready, selectedDateKey, notes, variant]);
 
   const items = notes.map(
     (note) => html`
@@ -372,7 +376,7 @@ export function HomeView({ jump, onJumpConsumed, sync, noteStyle, drafts, onOpen
           onShiftWeek=${shiftWeek}
         /></div>
         ${calendarExpanded && html`
-          <button type="button" class="home__all" onClick=${() => openOverview(toDateKey(new Date(calMonth.year, calMonth.month, 1)).slice(0, 7), rectOf(calRef.current))}>もっと引いて、全体を見る</button>
+          <button type="button" class="home__all" onClick=${() => openOverview(toDateKey(new Date(calMonth.year, calMonth.month, 1)).slice(0, 7), rectOf(calRef.current))}>全体を見る</button>
         `}
         ${daySum}
       </div>
@@ -382,8 +386,8 @@ export function HomeView({ jump, onJumpConsumed, sync, noteStyle, drafts, onOpen
         style=${notesMinHeight ? { minHeight: `${notesMinHeight}px` } : null}
         ...${swipe}
       >
-        ${failed && html`<${Blank} text="メモを読み込めませんでした" sub="この端末の中のメモは消えていません。" action="もう一度" onAction=${retry} />`}
-        ${!ready && !failed && html`<${Skeleton} />`}
+        ${failed && html`<${Blank} text="メモを読み込めませんでした" sub="この端末の中のメモは消えていません。" action="読み込み直す" onAction=${retry} />`}
+        ${!ready && !failed && html`<${GhostHome} variant=${variant} dateKey=${selectedDateKey} />`}
         ${showFirstSync && html`
           <div class="sync-banner" role="status">
             ${sync.phase === 'nokey'
@@ -391,18 +395,10 @@ export function HomeView({ jump, onJumpConsumed, sync, noteStyle, drafts, onOpen
               : sync.phase === 'offline' || sync.phase === 'error'
               ? html`
                   <span>まだクラウドのメモを読み込めていません。電波のある所で開くと自動で戻ります。</span>
-                  <button class="sync-banner__retry" onClick=${() => syncNow()}>もう一度</button>
+                  <button class="sync-banner__retry" onClick=${() => syncNow()}>読み込み直す</button>
                 `
               : html`<span>クラウドからメモを読み込んでいます…</span>`}
           </div>
-        `}
-        ${waiting && html`<div class="sync-pill" role="status">${waiting}</div>`}
-        ${drafts.length > 0 && html`
-          <button class="inbox-banner" onClick=${() => onOpenDraft(drafts[0])}>
-            <span class="inbox-banner__count">${drafts.length}</span>
-            <span class="inbox-banner__text">読書メモから届いています</span>
-            <span class="inbox-banner__chevron" aria-hidden="true">›</span>
-          </button>
         `}
         <div ref=${listRef}>
         ${showEmpty && html`

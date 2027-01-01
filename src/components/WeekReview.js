@@ -7,9 +7,10 @@ import { tagColorVars } from '../lib/tagColors.js';
 import { addDays, byOld, mainTagId, weekRange, weekStart, weekWords } from '../lib/stats.js';
 import { Breadcrumbs } from './Breadcrumbs.js';
 import { Accordion } from './Accordion.js';
-import { MemoCard } from './MemoCard.js';
+import { MemoCard, MemoList } from './MemoCard.js';
+import { GhostWeek, readGroups, useShape } from './Ghost.js';
 import { Words } from './Words.js';
-import { Blank, Gate, html, ICON, useMemoData } from './ui.js';
+import { Blank, Gate, GO, html, ICON, useMemoData } from './ui.js';
 
 const NAMES = ['日', '月', '火', '水', '木', '金', '土'];
 
@@ -17,6 +18,7 @@ function Body({ start }) {
   const { notes, tags, openNote, openDay, write } = useMemoData();
   const today = todayDateKey();
   const cols = useRef(null);
+  const box = useRef(null);
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
   const list = useMemo(() => notes.filter((n) => n.dateKey >= start && n.dateKey <= addDays(start, 6)).sort(byOld), [notes, start]);
   const perDay = days.map((k) => list.filter((n) => n.dateKey === k));
@@ -24,8 +26,10 @@ function Body({ start }) {
   const words = weekWords(list, tags);
   const color = new Map(tags.map((t) => [t.id, t.colorKey]));
   useOnceVisible(cols, growBars);
+  useShape('week', box, (el) => ({ words: (el.querySelector('.panel--words') || {}).offsetHeight || 0, groups: el.querySelector('.surface') ? readGroups(el.querySelector('.surface')) : [] }), [start, notes]);
   const filled = perDay.map((l, i) => ({ day: days[i], l })).filter((x) => x.l.length).reverse();
   return html`
+    <div class="page__stack" ref=${box}>
     <section class="panel" ref=${cols}>
       <div class="panel__head"><h2>${list.length}件のメモ</h2><span class="panel__aside">${filled.length}日書いた</span></div>
       <div class="cols">
@@ -40,17 +44,21 @@ function Body({ start }) {
     </section>
     ${words && html`
       <button type="button" class="panel panel--words" onClick=${(e) => openNote(words.n, { el: e.currentTarget })}>
-        <span class="panel__aside">この週の言葉・${formatDateHeading(words.n.dateKey)}</span>
-        <${Words} key=${start} text=${words.text} place=${`week.${start}`} />
+        <span class="panel__main">
+          <span class="panel__aside">この週の言葉・${formatDateHeading(words.n.dateKey)}</span>
+          <${Words} key=${start} text=${words.text} place=${`week.${start}`} />
+        </span>
+        ${GO}
       </button>
     `}
     ${!list.length && html`<${Blank} text="この週のメモはありません" />`}
     <button type="button" class="u-btn u-btn--wide" onClick=${() => write({ placeholder: 'この1週間で、気づいたこと・変わったこと' })}>ふりかえりを書く</button>
-    ${filled.map((x, i) => html`
+    ${filled.length > 0 && html`<div class="surface">${filled.map((x, i) => html`
       <${Accordion} key=${x.day} id=${`week.${x.day}`} title=${formatDateHeading(x.day)} aside=${`${x.l.length}件`} open=${i === 0}>
-        ${() => x.l.map((n) => html`<${MemoCard} key=${n.id} note=${n} from=${{ ids: list.map((y) => y.id) }} />`)}
+        ${() => html`<${MemoList}>${x.l.map((n) => html`<${MemoCard} key=${n.id} note=${n} from=${{ ids: list.map((y) => y.id) }} />`)}<//>`}
       <//>
-    `)}
+    `)}</div>`}
+    </div>
   `;
 }
 
@@ -75,7 +83,7 @@ export function WeekReview({ entry }) {
           <button type="button" disabled=${start >= now} onClick=${() => go(1)} aria-label="次の週">${ICON.right}</button>
         </div>
       </header>
-      <${Gate}><div class="page__body" data-pan ...${swipe}><${Body} start=${start} /></div><//>
+      <${Gate} ghost=${html`<${GhostWeek} />`}><div class="page__body" data-pan ...${swipe}><${Body} start=${start} /></div><//>
     </div>
   `;
 }

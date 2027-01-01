@@ -10,7 +10,7 @@ import { Breadcrumbs } from './Breadcrumbs.js';
 import { Accordion } from './Accordion.js';
 import { html, ICON } from './ui.js';
 import { openFromMenu } from '../lib/nav.js';
-const APP_VERSION = '4.0.0';
+const APP_VERSION = '4.1.0';
 const LAST_EXPORT_KEY = 'shikou-memo:lastExportAt';
 const STALE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -151,7 +151,7 @@ export function SettingsView({ dataVersion, sync, noteStyle, onChangeNoteStyle, 
       }
       const r = await db.importMerge({ notes: parsed.notes, tags: Array.isArray(parsed.tags) ? parsed.tags : [] });
       const parts = [];
-      if (r.added > 0) parts.push(`${r.added}件を足しました`);
+      if (r.added > 0) parts.push(`${r.added}件を追加しました`);
       if (r.updated > 0) parts.push(`${r.updated}件を新しい内容にしました`);
       setImportMessage(parts.length > 0 ? parts.join('・') : 'このファイルのメモはすべて入っています');
       await reloadInfo();
@@ -214,7 +214,7 @@ export function SettingsView({ dataVersion, sync, noteStyle, onChangeNoteStyle, 
           </div>
           <${StylePreview} style=${noteStyle || 'bubble'} />
         </div>
-        <div class="settings-hint">ホームのメモ一覧の見た目です。この端末だけで切り替わります。</div>
+        <div class="settings-hint">この端末だけで切り替わります。</div>
 
         <div class="settings-card">
           <div class="settings-card__title">アクセントの色</div>
@@ -230,7 +230,7 @@ export function SettingsView({ dataVersion, sync, noteStyle, onChangeNoteStyle, 
             `)}
           </div>
         </div>
-        <div class="settings-hint">＋ボタンや選んでいる日など、押す所と選んでいる所の色です。この端末だけで切り替わります。</div>
+        <div class="settings-hint">この端末だけで切り替わります。</div>
 
         <button class="settings-row" onClick=${() => openFromMenu({ type: 'tags' })}>
           <span>タグを管理</span>
@@ -245,11 +245,9 @@ export function SettingsView({ dataVersion, sync, noteStyle, onChangeNoteStyle, 
         </div>
         <div class="settings-hint">
           <div class="settings-status">
-            <span class=${`settings-status__dot${sync.phase === 'ok' && sync.pending === 0 ? ' is-ok' : ''}`}></span>
             <span>${syncStatusText(sync)}</span>
           </div>
           <div>書いたメモはクラウドにも自動で保存され、この端末のデータが消えても開けば自動で戻ります。</div>
-          ${sync.live && html`<div>ほかの端末で書いたメモも、開いているあいだはすぐこちらに届きます。</div>`}
           ${sync.memoryOnly && html`
             <div class="settings-hint--warn">この端末の保存場所が開けないため、いまはクラウドだけに保存しています。アプリを開き直すと直ることがあります。</div>
           `}
@@ -278,7 +276,7 @@ export function SettingsView({ dataVersion, sync, noteStyle, onChangeNoteStyle, 
           onChange=${handleFileChosen}
         />
         <div class="settings-hint">
-          書き出したファイルのメモを今のメモに足します（今のメモは消えません）
+          書き出したファイルのメモを今のメモに追加します（今のメモは消えません）
           ${importMessage && html`<div class="settings-hint--warn">${importMessage}</div>`}
           ${importError && html`<div class="settings-hint--warn">${importError}</div>`}
         </div>
@@ -293,7 +291,7 @@ export function SettingsView({ dataVersion, sync, noteStyle, onChangeNoteStyle, 
       </div>
       ${pendingImportFile && html`
         <${ConfirmDialog}
-          message="選んだファイルのメモを、今のメモに足します。今のメモは消えません。同じメモがあれば新しい方を残します。"
+          message="選んだファイルのメモを、今のメモに追加します。今のメモは消えません。同じメモがあれば新しい方を残します。"
           confirmLabel="読み込む"
           onCancel=${() => setPendingImportFile(null)}
           onConfirm=${handleImportConfirmed}

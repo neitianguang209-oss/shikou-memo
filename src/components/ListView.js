@@ -7,7 +7,8 @@ import { tagColorVars } from '../lib/tagColors.js';
 import { byNew, groupBy, monthText } from '../lib/stats.js';
 import { Breadcrumbs } from './Breadcrumbs.js';
 import { Accordion } from './Accordion.js';
-import { MemoCard } from './MemoCard.js';
+import { MemoCard, MemoList } from './MemoCard.js';
+import { GhostMonth, GhostTag, readGroups, useShape } from './Ghost.js';
 import { Blank, Gate, html, useMemoData } from './ui.js';
 
 // 横に並ぶ帯。選んでいるものが必ず見える位置に来る
@@ -37,7 +38,8 @@ function usePanSwipe(keys, value, go) {
 }
 
 export function TagView({ entry }) {
-  const { notes, tags, write } = useMemoData();
+  const { notes, tags, ready, write } = useMemoData();
+  const box = useRef(null);
   const tagId = entry.tagId || '';
   const items = useMemo(() => {
     const count = (id) => notes.filter((n) => (id ? (n.tagIds || []).includes(id) : !(n.tagIds || []).length)).length;
@@ -55,15 +57,16 @@ export function TagView({ entry }) {
     swap({ type: 'tag', tagId: key }, { type: 'pan', dir: keys.indexOf(key) > keys.indexOf(tagId) ? 1 : -1 });
   }
   const swipe = usePanSwipe(keys, tagId, go);
+  useShape('tag', box, readGroups, [ready, tagId, notes]);
   return html`
     <div class="page page--strip">
       <header class="page__head"><${Breadcrumbs} /><${Strip} label="タグ" items=${items} value=${tagId} onPick=${go} /></header>
-      <${Gate}>
-        <div class="page__body" data-pan ...${swipe}>
+      <${Gate} ghost=${html`<${GhostTag} />`}>
+        <div class="page__body" ref=${box} data-pan ...${swipe}>
           ${list.length === 0 && html`<${Blank} text="このタグのメモはまだありません" action="このタグで書く" onAction=${() => write({ tagIds: tagId ? [tagId] : [] })} />`}
           ${months.map(([ym, group], i) => html`
             <${Accordion} key=${ym} id=${`tag.${tagId || 'none'}.${ym}`} title=${monthText(ym, i === 0)} aside=${`${group.length}件`} open=${i === 0} sticky=${true} plain=${true}>
-              ${() => group.map((n) => html`<${MemoCard} key=${n.id} note=${n} from=${{ tagId }} showDate=${true} />`)}
+              ${() => html`<${MemoList}>${group.map((n) => html`<${MemoCard} key=${n.id} note=${n} from=${{ tagId }} showDate=${true} />`)}<//>`}
             <//>
           `)}
         </div>
@@ -73,7 +76,8 @@ export function TagView({ entry }) {
 }
 
 export function MonthView({ entry }) {
-  const { notes, openDay } = useMemoData();
+  const { notes, ready, openDay } = useMemoData();
+  const box = useRef(null);
   const items = useMemo(() => [...groupBy([...notes].sort((a, b) => (a.dateKey < b.dateKey ? -1 : 1)), (n) => n.dateKey.slice(0, 7))]
     .map(([ym, l]) => ({ key: ym, label: monthText(ym), count: l.length })), [notes]);
   const list = notes.filter((n) => n.dateKey.startsWith(entry.month)).sort((a, b) => (a.dateKey === b.dateKey ? byNew(a, b) : a.dateKey < b.dateKey ? 1 : -1));
@@ -83,16 +87,17 @@ export function MonthView({ entry }) {
     if (key !== entry.month) swap({ type: 'month', month: key }, { type: 'pan', dir: key > entry.month ? 1 : -1 });
   }
   const swipe = usePanSwipe(keys, entry.month, go);
+  useShape('month', box, readGroups, [ready, entry.month, notes]);
   return html`
     <div class="page page--strip">
       <header class="page__head"><${Breadcrumbs} /><${Strip} label="月" items=${items} value=${entry.month} onPick=${go} /></header>
-      <${Gate}>
-        <div class="page__body" data-pan ...${swipe}>
+      <${Gate} ghost=${html`<${GhostMonth} />`}>
+        <div class="page__body" ref=${box} data-pan ...${swipe}>
           ${list.length === 0 && html`<${Blank} text="この月のメモはありません" />`}
           ${days.map(([day, group]) => html`
             <section key=${day} class="day-group">
               <h2 class="day-group__head"><button type="button" onClick=${() => openDay(day)}>${formatDateHeadingWithYear(day)}</button></h2>
-              ${group.map((n) => html`<${MemoCard} key=${n.id} note=${n} from=${{ month: entry.month }} />`)}
+              <${MemoList}>${group.map((n) => html`<${MemoCard} key=${n.id} note=${n} from=${{ month: entry.month }} />`)}<//>
             </section>
           `)}
         </div>

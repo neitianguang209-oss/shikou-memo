@@ -1,4 +1,4 @@
-const CACHE_NAME = 'shikou-memo-v40';
+const CACHE_NAME = 'shikou-memo-v41';
 // self.registration.scope 基準の相対パス（サブパス配信のGitHub Pages等でも動くように）
 const APP_SHELL = [
   './',
@@ -23,6 +23,8 @@ const APP_SHELL = [
   './src/components/Dropdown.js',
   './src/components/Words.js',
   './src/components/MemoCard.js',
+  './src/components/Ghost.js',
+  './src/components/SyncNotice.js',
   './src/components/NoteView.js',
   './src/components/ListView.js',
   './src/components/Overview.js',

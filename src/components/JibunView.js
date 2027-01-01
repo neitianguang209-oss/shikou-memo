@@ -1,4 +1,4 @@
-// 「じぶん」タブ: 問いを選んで20分で掘り、変わったところを振り返る
+// 「じぶん」タブ: 問いを選んでAIと話し、変わったところを振り返る
 import React, { useEffect, useRef, useState } from 'react';
 import {
   readKey, writeKey, readCache, writeCache, loadAll, addQuestion, updateQuestion, reviewInsight, importTalk,
@@ -9,6 +9,7 @@ import { sessionPrompt, readSession, writeSession, relatedMemos } from '../lib/j
 import { getAllNotes, getAllTags } from '../lib/db.js';
 import { useUi } from '../lib/uiState.js';
 import { html, ThemeChips } from './jibunParts.js';
+import { GhostJibun } from './Ghost.js';
 import { Questions, SessionBar } from './JibunQuestions.js';
 import { QuestionSheet, AddSheet } from './JibunQuestionSheet.js';
 import { ImportSheet } from './JibunImportSheet.js';
@@ -45,8 +46,8 @@ function openAi(ai, text, toast, okMsg) {
   const prefilled = url.length < 8000;
   const copy = navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard'));
   window.open(prefilled ? url : base, '_blank');
-  copy.then(() => toast(prefilled ? okMsg : 'コピーしました。入力欄に貼って送ってね'))
-    .catch(() => toast('コピーできませんでした。「指示文をもう一度コピー」を押してね'));
+  copy.then(() => toast(prefilled ? okMsg : '指示文をコピーしました。入力欄に貼って送ってください'))
+    .catch(() => toast('コピーできませんでした。「指示文をもう一度コピー」を押してください'));
 }
 
 export function JibunView({ onToast, questionDraft, onQuestionDraftConsumed, keyVersion }) {
@@ -58,7 +59,7 @@ export function JibunView({ onToast, questionDraft, onQuestionDraftConsumed, key
   const [section, setSection] = useUi('jibun.section', 'questions');
   const [filter, setFilter] = useUi('jibun.theme', 'すべて');
   const [openId, setOpenId] = useState(null); // 開いている問い
-  const [adding, setAdding] = useState(null); // { text } で足すカード
+  const [adding, setAdding] = useState(null); // { text } で追加のカード
   const [importing, setImporting] = useState(null);
   const [session, setSession] = useState(readSession);
   const [scope, setScope] = useState(readScope);
@@ -116,7 +117,7 @@ export function JibunView({ onToast, questionDraft, onQuestionDraftConsumed, key
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, []);
 
-  // ホームのメモから「問いにする」で来たら、足すカードを開く
+  // ホームのメモから「問いにする」で来たら、追加のカードを開く
   useEffect(() => {
     if (!questionDraft || !hasKey) return;
     setSection('questions');
@@ -166,12 +167,12 @@ export function JibunView({ onToast, questionDraft, onQuestionDraftConsumed, key
   }
 
   async function add(text, theme, st) {
-    if (offline) { toast('つながっていないので足せません'); return false; }
+    if (offline) { toast('つながっていないので追加できません'); return false; }
     try {
       const r = await addQuestion(text, theme, st);
       patchData((d) => ({ ...d, questions: [r, ...d.questions] }));
       setAdding(null);
-      toast(st === '違和感' ? '違和感メモに入れました' : '問いを足しました');
+      toast(st === '違和感' ? '違和感メモに追加しました' : '問いを追加しました');
       return true;
     } catch (e) {
       toast('保存できませんでした');
@@ -193,7 +194,7 @@ export function JibunView({ onToast, questionDraft, onQuestionDraftConsumed, key
 
   function start(q, { ai, lens, style }) {
     const s = { question_id: q.id, question: q.question, ai, lens, style, at: Date.now() };
-    openAi(ai, sessionPrompt(q, dataRef.current, { ai, lens, style, memos: memosFor(q) }), toast, style === 'deep' ? '指示文をコピーしました。20分スタート' : '指示文をコピーしました。気楽に話してね');
+    openAi(ai, sessionPrompt(q, dataRef.current, { ai, lens, style, memos: memosFor(q) }), toast, '指示文をコピーしました');
     writeSession(s);
     setSession(s);
     setOpenId(null);
@@ -212,8 +213,8 @@ export function JibunView({ onToast, questionDraft, onQuestionDraftConsumed, key
 
   function wrapWord() {
     navigator.clipboard?.writeText('時間です。まとめて。')
-      .then(() => toast('コピーしました。AIに貼って送ってね'))
-      .catch(() => toast('AIに「まとめて」と送ってね'));
+      .then(() => toast('「まとめて」をコピーしました。AIに貼って送ってください'))
+      .catch(() => toast('コピーできませんでした。AIに「まとめて」と送ってください'));
   }
 
   function endSession() {
@@ -258,7 +259,7 @@ export function JibunView({ onToast, questionDraft, onQuestionDraftConsumed, key
       setSection('review');
       document.querySelector('.app-body')?.scrollTo({ top: 0 });
     } catch (e) {
-      toast(e.message === 'bad key' ? '合言葉が違うようです' : '保存できませんでした。もう一度押してね');
+      toast(e.message === 'bad key' ? '合言葉が違うようです' : '保存できませんでした。もう一度押してください');
       setImporting({ text: rawText, token: Date.now(), q: fixed });
       load();
     }
@@ -290,7 +291,7 @@ export function JibunView({ onToast, questionDraft, onQuestionDraftConsumed, key
       if (p) patchData((d) => ({ ...d, portraits: [p, ...(d.portraits || [])] }));
       toast('わたしの物語を作り直しました');
     } catch (e) {
-      toast(e.message === 'bad key' ? '合言葉が違うようです' : e.message === 'too few' ? 'まだ気づきが少ないので作れません' : '作れませんでした。少しおいてもう一度押してね');
+      toast(e.message === 'bad key' ? '合言葉が違うようです' : e.message === 'too few' ? 'まだ気づきが少ないので作れません' : '作れませんでした。少しおいて、もう一度押してください');
     }
     setRemaking(false);
   }
@@ -322,7 +323,8 @@ export function JibunView({ onToast, questionDraft, onQuestionDraftConsumed, key
     <div class="jibun-view">
       <div class="view-header">
         <div class="view-header__title">じぶん</div>
-        ${status && html`<div class="view-header__count">${status}</div>`}
+        ${status ? html`<div class="view-header__count">${status}</div>`
+          : hasKey && section === 'questions' && html`<button type="button" class="view-header__add" disabled=${!data} onClick=${() => setAdding({ text: '' })}>＋ 問いを追加</button>`}
       </div>
       ${!hasKey ? html`
         <div class="jibun-body"><${KeyScreen} message=${keyMessage} onSubmit=${submitKey} /></div>
@@ -342,7 +344,7 @@ export function JibunView({ onToast, questionDraft, onQuestionDraftConsumed, key
             `)}
           </div>
           <${ThemeChips} value=${filter} onChange=${setFilter} withAll=${true} />
-          ${!data ? html`<div class="jibun-empty">読み込み中…</div>`
+          ${!data ? (status ? html`<div class="jibun-empty">問いを読み込めませんでした。電波のある所で開き直してください。</div>` : html`<${GhostJibun} section=${section} />`)
             : section === 'questions' ? html`<${Questions}
                 data=${data}
                 inFilter=${inFilter}
@@ -375,9 +377,6 @@ export function JibunView({ onToast, questionDraft, onQuestionDraftConsumed, key
                 onCopyText=${copyText}
               />`}
         </div>
-        ${section === 'questions' && data && html`
-          <button class="fab" aria-label="問いを足す" onClick=${() => setAdding({ text: '' })}>＋</button>
-        `}
       `}
       ${openQ && html`
         <${QuestionSheet}

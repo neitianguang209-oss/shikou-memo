@@ -20,10 +20,10 @@ function RecordPreview({ rec, insights, merges, onToggle, keeps, onKeep }) {
           <span class="jibun-hypo__text">${rec.hypothesis}</span>
           ${rec.evidence && html`<span class="jibun-hypo__evi">根拠: ${rec.evidence}</span>`}
         </div>
-        ${!rec.evidence && html`<p class="jibun-hint jibun-hint--warn">具体的な出来事がないので「なんとなく」で保存します。次は出来事を1つ挙げてみてね。</p>`}
+        ${!rec.evidence && html`<p class="jibun-hint jibun-hint--warn">具体的な出来事がないので「なんとなく」で保存します。次は出来事を1つ挙げてください。</p>`}
       ` : rec.headline && html`<div class="jibun-talk__headline">${rec.headline}</div>`}
       ${rec.counter && html`<p class="jibun-hint">反証・違和感: ${rec.counter}</p>`}
-      ${rec.next_question && html`<p class="jibun-hint">次に掘る問い: ${rec.next_question}</p>`}
+      ${rec.next_question && html`<p class="jibun-hint">次の問い: ${rec.next_question}</p>`}
       ${rec.status === '途中' && rec.resume_note && html`<p class="jibun-hint">続きは: ${rec.resume_note}</p>`}
       ${rec.summary && html`<div class="jibun-talk__summary jibun-preview__summary">${rec.summary}</div>`}
       ${conflicts && html`<p class="jibun-alert">前の考えと食い違うところがあります</p>`}
@@ -169,12 +169,12 @@ export function ImportSheet({ initialText, insights, questions, fixedQuestion, o
       ${!shown ? html`
         <textarea
           class="jibun-sheet__text jibun-sheet__text--tall"
-          placeholder="AIが出した記録は、貼るとすぐ確認画面になります。ふつうの会話やメモは、貼って「整理する」を押してね。"
+          placeholder="AIが出した記録は、貼るとすぐ確認画面になります。ふつうの会話やメモは、貼って「整理する」を押してください。"
           value=${text}
           onInput=${(e) => { setText(e.target.value); setAiError(''); }}
         ></textarea>
         ${aiError && html`<p class="jibun-hint jibun-hint--warn">${aiError}</p>`}
-        ${aiBusy && html`<p class="jibun-hint">整理しています…(10〜30秒。閉じずに待ってね)</p>`}
+        ${aiBusy && html`<p class="jibun-hint">整理しています…(10〜30秒。閉じずにお待ちください)</p>`}
       ` : shown.map((r, ri) => html`
         <div key=${ri}>
           <${RecordPreview}

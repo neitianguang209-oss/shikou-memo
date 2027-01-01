@@ -1,11 +1,10 @@
-import htm from 'htm';
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useRef } from 'react';
 import { formatTime } from '../lib/format.js';
 import { tagColorVars } from '../lib/tagColors.js';
 import { LinkedText } from './LinkedText.js';
 import { sourceOf, SourceBadge } from '../lib/sources.js';
+import { GO, html } from './ui.js';
 
-const html = htm.bind(React.createElement);
 const LONG_PRESS_MS = 500;
 const PRESS_MOVE_TOLERANCE = 10;
 
@@ -79,7 +78,9 @@ export function usePress(note, onTap, onLongPress) {
         onLongPress(note);
       },
       onKeyDown(e) {
-        if (e.key === 'Enter' && onTap && e.target === e.currentTarget) onTap(note, e.currentTarget);
+        if ((e.key !== 'Enter' && e.key !== ' ') || !onTap || e.target !== e.currentTarget) return;
+        e.preventDefault();   // Space で画面が下へ送られないように
+        onTap(note, e.currentTarget);
       },
     },
   };
@@ -87,42 +88,25 @@ export function usePress(note, onTap, onLongPress) {
 
 // variant: 'bubble' | 'timeline' | 'diary'
 export function NoteItem({ note, tags, variant, highlighted, onTap, onLongPress }) {
-  const bodyRef = useRef(null);
-  const [isClamped, setIsClamped] = useState(false);
-  const [isExpanded, setIsExpanded] = useState(false);
   const { handlers, consumeSuppressed } = usePress(note, onTap, onLongPress);
 
-  useLayoutEffect(() => {
-    const el = bodyRef.current;
-    if (!el) return;
-    if (!isExpanded) setIsClamped(el.scrollHeight > el.clientHeight + 10);
-  }, [note.body, isExpanded, variant]);
-
   const noteTags = (note.tagIds || []).map((id) => tags.find((t) => t.id === id)).filter(Boolean);
-  // 先頭のタグの色を、そのメモの色として線や点に使う(タグなしは灰色)
+  // 先頭のタグの色を、そのメモの色として点に使う(タグなしは灰色)
   const colorStyle = noteTags.length > 0 ? tagColorVars(noteTags[0].colorKey) : null;
   const src = sourceOf(note);
-  const clamped = !isExpanded && isClamped;
 
-  // 押すと読む画面が開く。その場で全部読むときは「続きを読む」
+  // 押すと読む画面が開く(長いメモの全文もそこで読む)
   function handleClick(e) {
     if (consumeSuppressed()) return;
     onTap && onTap(note, e.currentTarget);
   }
 
   const body = html`
-    <div
-      ref=${bodyRef}
-      class=${`note-text${isExpanded ? '' : ' is-clamped'}${clamped ? ' is-overflowing' : ''}${note.body.length >= 180 ? ' is-long' : ''}`}
-    ><${LinkedText} text=${note.body} /></div>
+    <div class="note-line">
+      <div class=${`note-text is-clamped${note.body.length >= 180 ? ' is-long' : ''}`}><${LinkedText} text=${note.body} /></div>
+      ${GO}
+    </div>
   `;
-  const more = (isClamped || isExpanded) && html`<button
-    type="button"
-    class="note-more"
-    aria-expanded=${isExpanded}
-    onPointerDown=${(e) => e.stopPropagation()}
-    onClick=${(e) => { e.stopPropagation(); setIsExpanded(!isExpanded); }}
-  >${isExpanded ? 'たたむ' : '続きを読む'}</button>`;
   const meta = (src || noteTags.length > 0) && html`
     <div class="note-tags">
       ${src && html`<${SourceBadge} src=${src} />`}
@@ -144,7 +128,6 @@ export function NoteItem({ note, tags, variant, highlighted, onTap, onLongPress 
         <div class="tl-main">
           <div class=${`tl-card${highlighted ? ' is-highlighted' : ''}`} ...${surface}>
             ${body}
-            ${more}
             ${meta}
           </div>
         </div>
@@ -161,7 +144,6 @@ export function NoteItem({ note, tags, variant, highlighted, onTap, onLongPress 
           ${src && html`<${SourceBadge} src=${src} compact=${true} />`}
         </div>
         ${body}
-        ${more}
         ${noteTags.length > 0 && html`<div class="note-tags"><${TagChips} tags=${noteTags} /></div>`}
       </div>
     `;
@@ -172,13 +154,11 @@ export function NoteItem({ note, tags, variant, highlighted, onTap, onLongPress 
       <span class="note-time">${formatTime(note.createdAt)}</span>
       <div class="note-bubble-col">
         <div
-          class=${`note-bubble${noteTags.length ? ' has-tag' : ''}${highlighted ? ' is-highlighted' : ''}`}
-          style=${colorStyle}
+          class=${`note-bubble${highlighted ? ' is-highlighted' : ''}`}
           ...${surface}
         >
           ${body}
         </div>
-        ${more}
         ${meta}
       </div>
     </div>

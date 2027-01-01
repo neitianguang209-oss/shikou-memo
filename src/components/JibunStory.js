@@ -4,6 +4,10 @@
 import React, { useState } from 'react';
 import { shortId, SHUKATSU_MODES } from '../lib/jibun.js';
 import { html, ThemeLabel, Certainty, Fold } from './jibunParts.js';
+import { ICON } from './ui.js';
+
+// 開け閉めの印と根拠の件数
+const More = ({ refs }) => html`<span class="story-step__more"><span>根拠${refs && refs.length ? ` ${refs.length}件` : ''}</span>${ICON.down}</span>`;
 
 const SCOPE_STORE = 'jibun-note:storyScope';
 export const SCOPES = [
@@ -55,7 +59,7 @@ function Step({ s, n, last, byShort }) {
       <button type="button" class=${`story-step__box${open ? ' is-open' : ''}`} onClick=${() => setOpen(!open)} aria-expanded=${open}>
         <span class="story-step__label"><span class="story-step__n">${n}</span>${s.label}</span>
         <span class="story-step__text">${s.text}</span>
-        <span class="story-step__more">${open ? '根拠をたたむ' : `根拠を見る${s.refs && s.refs.length ? `(${s.refs.length})` : ''}`}</span>
+        <${More} refs=${s.refs} />
       </button>
       ${open && html`<${Refs} refs=${s.refs} byShort=${byShort} />`}
       ${!last && html`<div class="story-arrow" aria-hidden="true">↓</div>`}
@@ -66,23 +70,24 @@ function Step({ s, n, last, byShort }) {
 function Strength({ x, byShort }) {
   const [open, setOpen] = useState(false);
   return html`
-    <button type="button" class="story-strength" onClick=${() => setOpen(!open)} aria-expanded=${open}>
+    <button type="button" class=${`story-strength${open ? ' is-open' : ''}`} onClick=${() => setOpen(!open)} aria-expanded=${open}>
       <b>${x.name}</b>
       <span>${x.text}</span>
       ${x.episode
         ? html`<span class="story-strength__ep">根拠: ${x.episode}</span>`
         : html`<span class="story-strength__ep is-empty">根拠の出来事がまだない(面接で聞かれたら弱いところ)</span>`}
+      <${More} refs=${x.refs} />
       ${open && html`<${Refs} refs=${x.refs} byShort=${byShort} />`}
     </button>
   `;
 }
 
-// 問いに足すボタン(もうストックにあれば押せない)
+// 問いに追加するボタン(もうストックにあれば押せない)
 function AddQ({ q, stock, onAdd }) {
   const [done, setDone] = useState(false);
   if (!q) return null;
   const has = done || stock.has(q);
-  return html`<button class="jibun-btn jibun-btn--ghost jibun-btn--small" disabled=${has} onClick=${async () => { if (await onAdd(q)) setDone(true); }}>${has ? '問いにある' : '問いに足す'}</button>`;
+  return html`<button class="jibun-btn jibun-btn--ghost jibun-btn--small" disabled=${has} onClick=${async () => { if (await onAdd(q)) setDone(true); }}>${has ? '追加済み' : '問いに追加'}</button>`;
 }
 
 function CopyLine({ label, text, onCopy }) {
@@ -136,12 +141,12 @@ export function Story({ data, scope, onScope, onRemake, remaking, onAddQuestion,
             <span class="jibun-meta">${dayLabel(p.created_at)} ・ 気づき${p.basis_count}件から${ver > 0 ? ' ・ 前の版' : ''}</span>
             ${ver === 0 ? remakeBtn : html`<button class="jibun-btn jibun-btn--ghost jibun-btn--small" onClick=${() => setVer(0)}>今の版に戻る</button>`}
           </div>
-          ${remaking && html`<p class="jibun-hint">30秒〜1分ほどかかります。このまま待っていてください。</p>`}
+          ${remaking && html`<p class="jibun-hint">30秒〜1分ほどかかります。画面を閉じずにお待ちください。</p>`}
         </div>
 
         ${b.change && html`<div class="jibun-card story-change"><span class="jibun-meta">前の版からの変化</span><div>${b.change}</div></div>`}
 
-        <div class="jibun-section">こういうことで、こうなっている</div>
+        <div class="jibun-section">原点から強みまで</div>
         <div class="story-steps">
           ${(b.story || []).map((s, n) => html`<${Step} key=${n} s=${s} n=${n + 1} last=${n === b.story.length - 1} byShort=${byShort} />`)}
         </div>
@@ -206,7 +211,6 @@ export function Story({ data, scope, onScope, onRemake, remaking, onAddQuestion,
                 ${x.question && html`<div class="jibun-gap"><div class="story-open__q">${x.question}</div><${AddQ} q=${x.question} stock=${stock} onAdd=${(t) => onAddQuestion(t, theme)} /></div>`}
               </div>
             `)}
-            <p class="jibun-hint">問いに足すと「問い」の画面から、そのままAIと話せます。</p>
           </div>
         `}
 

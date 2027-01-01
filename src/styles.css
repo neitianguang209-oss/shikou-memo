@@ -8,7 +8,6 @@
   --text-faint: #C3C5BF;
   --divider: #E3E2DF;
   --rail: #DCDDD7;
-  --shadow-soft: 0 1px 2px rgba(23, 25, 23, 0.06);
   /* アクセント。設定の「アクセントの色」で --accent だけが入れ替わる */
   --accent: #E87400;
   --on-accent: #FFFFFF;
@@ -378,7 +377,6 @@ input:focus-visible {
   background: var(--bg-top);
   padding: 8px 20px 4px;
   border-bottom: 1px solid var(--divider);
-  box-shadow: 0 4px 14px rgba(23, 25, 23, 0.08);
   transform: translateY(-110%);
   visibility: hidden;
   transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.22s;
@@ -456,12 +454,6 @@ input:focus-visible {
   overflow: hidden;
 }
 
-/* 切れているメモは下に向かって薄くして「続きがある」と分かるように */
-.note-text.is-clamped.is-overflowing {
-  -webkit-mask-image: linear-gradient(to bottom, #000 40%, rgba(0, 0, 0, 0.1) 100%);
-  mask-image: linear-gradient(to bottom, #000 40%, rgba(0, 0, 0, 0.1) 100%);
-}
-
 /* 長文は行間を少し広く */
 .note-text.is-long,
 .diary-row .note-text.is-long {
@@ -482,12 +474,6 @@ input:focus-visible {
 .tl-row,
 .diary-row {
   scroll-margin-top: 130px;
-}
-
-.note-more {
-  font-size: 13px;
-  color: var(--text-sub);
-  padding: 2px 0;
 }
 
 .note-tags {
@@ -568,19 +554,12 @@ input:focus-visible {
   background: var(--bubble);
   border-radius: 4px 14px 14px 14px;
   padding: 10px 14px;
-  box-shadow: var(--shadow-soft);
   transition: box-shadow 0.2s ease;
-}
-
-/* 先頭のタグの色を左端の細い線に */
-.note-bubble.has-tag {
-  border-left: 3px solid var(--tag-fg);
-  padding-left: 12px;
 }
 
 .note-bubble.is-highlighted,
 .tl-card.is-highlighted {
-  box-shadow: 0 0 0 2px var(--accent), var(--shadow-soft);
+  box-shadow: 0 0 0 2px var(--accent);
 }
 
 /* タイムライン */
@@ -650,12 +629,7 @@ input:focus-visible {
   background: var(--bubble);
   border-radius: 14px;
   padding: 11px 14px 12px;
-  box-shadow: var(--shadow-soft);
   transition: box-shadow 0.2s ease;
-}
-
-.tl-card .note-more {
-  display: block;
 }
 
 .tl-card .note-tags {
@@ -667,7 +641,6 @@ input:focus-visible {
   background: var(--bubble);
   border-radius: 16px;
   padding: 2px 18px;
-  box-shadow: var(--shadow-soft);
 }
 
 .diary-row {
@@ -714,40 +687,8 @@ input:focus-visible {
   line-height: 1.75;
 }
 
-.diary-row .note-more {
-  display: block;
-}
-
 .diary-row .note-tags {
   margin-top: 8px;
-}
-
-.fab {
-  position: fixed;
-  right: max(20px, calc(50vw - 240px + 20px));
-  bottom: calc(84px + env(safe-area-inset-bottom));
-  width: 60px;
-  height: 60px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--on-accent);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
-  font-size: 30px;
-  line-height: 1;
-  z-index: 10;
-  transition: transform 0.15s ease;
-}
-
-.fab:active {
-  transform: scale(0.94);
-}
-
-.fab svg {
-  width: 26px;
-  height: 26px;
 }
 
 /* ---- オーバーレイ / シート / モーダル共通 ---- */
@@ -856,7 +797,6 @@ input:focus-visible {
   font-size: 15px;
   font-weight: 700;
   white-space: nowrap;
-  box-shadow: var(--shadow-soft);
   transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease;
 }
 
@@ -1287,7 +1227,6 @@ body:has(.overlay--top) .toast {
   background: var(--bubble);
   border-radius: 14px;
   overflow: hidden;
-  box-shadow: var(--shadow-soft);
 }
 
 .list-hint {
@@ -1431,7 +1370,6 @@ body:has(.overlay--top) .toast {
   padding: 11px 14px;
   margin-bottom: 8px;
   text-align: left;
-  box-shadow: var(--shadow-soft);
 }
 
 .tag-detail__note .note-time {
@@ -1531,7 +1469,6 @@ body:has(.overlay--top) .toast {
   border-radius: 12px;
   padding: 11px 14px;
   margin-bottom: 8px;
-  box-shadow: var(--shadow-soft);
 }
 
 .search-result__meta {
@@ -1588,7 +1525,6 @@ body:has(.overlay--top) .toast {
   font-size: 16px;
   color: var(--text);
   text-align: left;
-  box-shadow: var(--shadow-soft);
 }
 
 .settings-row--static {
@@ -1619,18 +1555,6 @@ body:has(.overlay--top) .toast {
   color: var(--text);
 }
 
-.settings-status__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--text-sub);
-  flex-shrink: 0;
-}
-
-.settings-status__dot.is-ok {
-  background: var(--text);
-}
-
 .settings-about {
   display: flex;
   flex-direction: column;
@@ -1653,10 +1577,10 @@ body:has(.overlay--top) .toast {
   align-items: center;
   gap: 10px;
   width: 100%;
-  margin: 0 0 14px;
-  padding: 12px 14px;
+  flex-shrink: 0;
+  min-height: 48px;
+  padding: 8px 14px 8px 16px;
   border: none;
-  border-radius: 14px;
   background: var(--accent);
   color: var(--on-accent);
   font-size: 14px;
@@ -1681,10 +1605,6 @@ body:has(.overlay--top) .toast {
 
 .inbox-banner__text {
   flex: 1;
-}
-
-.inbox-banner__chevron {
-  font-size: 18px;
 }
 
 /* ---- クラウドとの同期 ---- */
@@ -1712,19 +1632,6 @@ body:has(.overlay--top) .toast {
   background: var(--accent);
   color: var(--on-accent);
   font-size: 13px;
-}
-
-.sync-pill {
-  display: block;
-  width: fit-content;
-  max-width: 100%;
-  margin: 0 auto 12px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: var(--bubble);
-  color: var(--text-sub);
-  font-size: 12px;
-  text-align: center;
 }
 
 .settings-row__link {
@@ -1777,7 +1684,6 @@ body:has(.overlay--top) .toast {
   border-radius: 12px;
   padding: 14px 14px 14px;
   margin-bottom: 8px;
-  box-shadow: var(--shadow-soft);
 }
 
 .settings-card__title {
@@ -1939,7 +1845,6 @@ body:has(.overlay--top) .toast {
   border-radius: 14px;
   padding: 14px;
   margin: 10px 0;
-  box-shadow: var(--shadow-soft);
 }
 
 .jibun-card--list {
@@ -1954,10 +1859,6 @@ body:has(.overlay--top) .toast {
 
 .jibun-card--sunk .jibun-q__text {
   color: var(--text-sub);
-}
-
-.jibun-today {
-  border-left: 4px solid var(--theme, var(--accent));
 }
 
 .jibun-today__label {
@@ -2154,8 +2055,7 @@ body:has(.overlay--top) .toast {
 
 .jibun-talk__quote {
   margin: 8px 0 0;
-  padding-left: 10px;
-  border-left: 3px solid var(--divider);
+  padding: 0;
   color: var(--text-sub);
   font-size: 14px;
   line-height: 1.6;
@@ -2297,7 +2197,6 @@ body:has(.overlay--top) .toast {
   padding: 10px 2px;
   border-radius: 12px;
   background: var(--bubble);
-  box-shadow: var(--shadow-soft);
 }
 
 .jibun-stats b {
@@ -2687,19 +2586,6 @@ body:has(.overlay--top) .toast {
   font-weight: 700;
 }
 
-.jibun-q__bar {
-  width: 4px;
-  flex: none;
-  align-self: stretch;
-  border-radius: 2px;
-  background: var(--theme);
-}
-
-.jibun-paused,
-.jibun-talk {
-  border-left: 4px solid var(--theme);
-}
-
 /* 選んでいないタグも、先頭の点で色が分かるように */
 .input-sheet__tagbar .tag-chip--outline::before {
   content: '';
@@ -2709,14 +2595,6 @@ body:has(.overlay--top) .toast {
   border-radius: 50%;
   background: var(--tag-fg);
 }
-
-/* 同期の合言葉を入れる札 */
-.sync-key { margin: 12px 16px; padding: 12px 14px; border-radius: 14px; background: var(--bubble); color: var(--text-sub); font-size: 13px; line-height: 1.6; flex-shrink: 0; }
-.sync-key p { margin: 0 0 8px; }
-.sync-key__row { display: flex; gap: 8px; }
-.sync-key__row input { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(128,128,128,.35); background: transparent; color: inherit; font-size: 16px; }
-.sync-key__row button { flex-shrink: 0; padding: 8px 16px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 14px; }
-.sync-key__row button:disabled { opacity: .5; }
 
 /* ---- じぶん v3: 仮説・20分セッション・ふりかえり ---- */
 .jibun-catch { display: flex; gap: 8px; margin: 10px 0 0; }
@@ -2729,7 +2607,7 @@ body:has(.overlay--top) .toast {
 .jibun-fold > summary::-webkit-details-marker { display: none; }
 .jibun-fold > summary::after { content: '▾'; margin-left: auto; font-size: 12px; }
 .jibun-fold[open] > summary::after { content: '▴'; }
-.jibun-fold--card { padding: 2px 12px; border-radius: 12px; background: var(--bubble); box-shadow: var(--shadow-soft); }
+.jibun-fold--card { padding: 2px 12px; border-radius: 12px; background: var(--bubble); }
 
 .jibun-more { display: block; width: 100%; min-height: 40px; font-size: 13px; color: var(--text-sub); }
 
@@ -2778,7 +2656,7 @@ button.jibun-today .jibun-today__q { margin: 2px 0 0; }
 .jibun-month button { width: 44px; height: 40px; font-size: 22px; color: var(--text); }
 .jibun-month button:disabled { opacity: 0.25; }
 
-.jibun-change { display: flex; flex-direction: column; gap: 6px; width: 100%; text-align: left; border-left: 4px solid var(--theme, var(--divider)); }
+.jibun-change { display: flex; flex-direction: column; gap: 6px; width: 100%; text-align: left; }
 .jibun-change__q { font-size: 15px; font-weight: 700; line-height: 1.55; }
 .jibun-change__before { font-size: 13px; line-height: 1.55; color: var(--text-sub); }
 .jibun-change__now { font-size: 15px; line-height: 1.6; padding: 8px 10px; border-radius: 8px; background: var(--bg-notes); }
@@ -2825,7 +2703,6 @@ button.jibun-today .jibun-today__q { margin: 2px 0 0; }
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 35%, transparent);
   transition: transform 0.15s ease;
 }
 .bottom-nav__write:active .bottom-nav__write-btn { transform: scale(0.93); }
@@ -2910,7 +2787,6 @@ button.jibun-today .jibun-today__q { margin: 2px 0 0; }
   color: var(--text-sub);
   font-size: 13px;
   font-weight: 600;
-  box-shadow: var(--shadow-soft);
   white-space: nowrap;
 }
 .day-nav__btn:active { background: var(--accent-soft); }
@@ -3083,7 +2959,6 @@ a.src-mark.is-link > span { text-decoration: underline; text-underline-offset: 2
 
 /* ---- じぶん v4: わたしの物語(筋道で見るじぶん像) ---- */
 .story { margin-top: 4px; }
-.story-hero { border-top: 4px solid var(--accent); }
 .story-hero__one { font-size: 21px; font-weight: 700; line-height: 1.5; margin: 4px 0 6px; }
 .story-hero__note { font-size: 14px; line-height: 1.7; color: var(--text-sub); }
 .story-hero__foot { margin-top: 10px; }
@@ -3091,24 +2966,22 @@ a.src-mark.is-link > span { text-decoration: underline; text-underline-offset: 2
 .story-steps { margin: 6px 0 4px; }
 .story-step__box {
   display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left;
-  padding: 12px 14px; border-radius: 14px; background: var(--bubble); box-shadow: var(--shadow-soft);
-  border-left: 4px solid var(--accent);
+  padding: 12px 14px; border-radius: 14px; background: var(--bubble);
 }
-.story-step__box.is-open { box-shadow: 0 0 0 1px var(--accent), var(--shadow-soft); }
+.story-step__box.is-open { box-shadow: 0 0 0 1px var(--accent); }
 .story-step__label { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--accent); }
 .story-step__n {
   display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%;
   background: var(--accent); color: var(--on-accent); font-size: 11px;
 }
 .story-step__text { font-size: 15px; line-height: 1.7; font-weight: 600; color: var(--text); }
-.story-step__more { font-size: 11px; color: var(--text-sub); }
 .story-arrow { text-align: center; color: var(--accent); font-weight: 700; line-height: 1; padding: 4px 0; }
-.story-refs { margin: 4px 6px 0 14px; padding: 6px 0 2px 10px; border-left: 2px solid var(--divider); }
+.story-refs { margin: 4px 6px 0 14px; padding: 6px 0 2px; }
 .story-ref { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; font-size: 13px; line-height: 1.6; }
 .story-strengths { display: grid; gap: 8px; margin: 6px 0; }
 .story-strength {
   display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left;
-  padding: 12px 14px; border-radius: 14px; background: var(--bubble); box-shadow: var(--shadow-soft);
+  padding: 12px 14px; border-radius: 14px; background: var(--bubble);
   font-size: 14px; line-height: 1.65;
 }
 .story-strength b { font-size: 15px; }

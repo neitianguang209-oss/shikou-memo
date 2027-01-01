@@ -14,7 +14,7 @@ export function SourcePicker({ value, onChange }) {
   // 開いた中身が小窓の下に隠れないように、見える所まで動かす
   useEffect(() => {
     if (open && boxRef.current) boxRef.current.scrollIntoView({ block: 'nearest' });
-  }, [open, value && value.kind, names.length]);
+  }, [open, value && value.kind]);
   const kind = value ? kindOf(value.kind) : null;
 
   // 種類を選んだら、最近使った名前と、今までのメモでよく使った名前を候補に出す
@@ -63,7 +63,7 @@ export function SourcePicker({ value, onChange }) {
       <div class="src-pick__head">
         <span>どこから？</span>
         ${value && html`<button type="button" class="src-pick__none" onClick=${() => { onChange(null); setOpen(false); }}>なし</button>`}
-        <button type="button" class="src-pick__done" onClick=${() => setOpen(false)}>決める</button>
+        <button type="button" class="src-pick__done" onClick=${() => setOpen(false)}>閉じる</button>
       </div>
       <div class="src-pick__kinds" role="radiogroup" aria-label="どこからの種類">
         ${SOURCE_KINDS.map((k) => html`
@@ -95,7 +95,7 @@ export function SourcePicker({ value, onChange }) {
             <button type="button" aria-label="リンクを外す" onClick=${() => onChange({ ...value, url: '' })}>×</button>
           </div>
         `}
-        ${names.length > 0 && html`
+        ${value.kind !== 'asayomi' && html`
           <div class="src-pick__names">
             ${names.map((n) => html`
               <button key=${n} type="button" class=${`src-pick__nm${value.name === n ? ' is-on' : ''}`} onClick=${() => { onChange({ ...value, name: n }); setOpen(false); }}>${n}</button>
