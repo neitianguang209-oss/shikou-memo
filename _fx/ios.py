@@ -10,14 +10,15 @@ for i in range(8):
     except Exception as e: print('待ち',e); time.sleep(20)
 P='/session/'+S
 req('POST',P+'/timeouts',{'script':60000,'pageLoad':120000})
-H='''const W=ms=>new Promise(r=>setTimeout(r,ms)); const B=t=>[...document.querySelectorAll('button')].filter(b=>b.textContent.includes(t)&&b.offsetParent).pop(); const NAV=i=>[...document.querySelectorAll('.bottom-nav__item')][i].click(); const Q=s=>document.querySelector(s); const SHAPE=()=>[...document.querySelectorAll('.note-bubble,.acc__head,.acc__all,.memo,.panel,.hbar,.map__bar,.jibun-today,.jibun-q,.jibun-section,.reader__card')].slice(0,16).map(e=>{const r=e.getBoundingClientRect();return Math.round(r.top)+'+'+Math.round(r.height)}).join(' ');'''
+H='''const W=ms=>new Promise(r=>setTimeout(r,ms)); const B=t=>[...document.querySelectorAll('button')].filter(b=>b.textContent.includes(t)&&b.offsetParent).pop(); const NAV=i=>[...document.querySelectorAll('.bottom-nav__item')][i].click(); const Q=s=>document.querySelector(s); const SHAPE=()=>[...document.querySelectorAll('.note-bubble,.acc__head,.acc__all,.memo,.panel,.hbar,.map__bar,.jibun-today,.jibun-q,.jibun-section,.reader__card')].slice(0,16).map(e=>{const r=e.getBoundingClientRect();return Math.round(r.top)+'+'+Math.round(r.height)+'@'+Math.round(r.left)}).join(' ');'''
 def js(c):
     try: return req('POST',P+'/execute/async',{'script':'const done=arguments[arguments.length-1];(async()=>{'+H+c+'})().then(done,e=>done("エラー "+e))','args':[]})
     except Exception as e: return 'エラー '+str(e)
 def go(m): req('POST',P+'/url',{'url':U+'?fx='+m}); time.sleep(5)
 def shot(n): open('out/'+n+'.png','wb').write(base64.b64decode(req('GET',P+'/screenshot')))
-def tap(sel): # 本物の指の押し方
-    e=req('POST',P+'/element',{'using':'css selector','value':sel}); req('POST',P+'/element/'+list(e.values())[0]+'/click'); time.sleep(1.2)
+def tap(sel): # 自動操作のタップは遅く長押し扱いになるので、押した合図だけ送る
+    r=js("const e=Q('"+sel+"');if(!e)return 'ない';e.click();await W(1100);return 'ok'")
+    if r!='ok': say('押せない',sel,r)
 def say(*a): print(*a,flush=True)
 def part(n,f):
     try: f()
@@ -40,7 +41,7 @@ def menu():
     for n,t in (('10-week','今週のふりかえり'),('11-overview','全体を見る'),('12-tags','タグの管理'),('13-settings','見た目')):
         js("NAV(3);await W(600);B('"+t+"').click();await W(1100)"); shot(n); say(t,js(OVER))
 def jibun():
-    js("NAV(2);await W(1200)"); shot('14-jibun'); say('じぶん',js(OVER)); tap('.jibun-today'); shot('15-question'); js("Q('.jibun-acts').scrollIntoView({block:'end'});await W(400)"); shot('16-question-end')
+    go('ok'); js("NAV(2);await W(1200)"); shot('14-jibun'); say('じぶん',js(OVER)); tap('.jibun-today'); shot('15-question'); js("Q('.jibun-acts').scrollIntoView({block:'end'});await W(400)"); shot('16-question-end')
     js("Q('.modal-card [aria-label=\"閉じる\"]').click();await W(600)")
     for n,t in (('17-review','ふりかえり'),('18-story','じぶん像')):
         js("[...document.querySelectorAll('.app-body button')].find(b=>b.textContent.trim()==='"+t+"').click();await W(1200)"); shot(n); say(t,js(OVER))
@@ -50,5 +51,5 @@ def ghosts():
 def off():
     go('offline'); js("NAV(0);await W(600);Q('.bottom-nav__write').click();await W(600);const t=Q('.input-sheet__textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(t,'電波のない所のメモ');t.dispatchEvent(new Event('input',{bubbles:true}));await W(300);Q('.input-sheet__send').click();await W(2500)"); shot('21-offline')
 for n,f in list(globals().items()):
-    if n in ('home','find','write','menu','jibun','ghosts','off'): part(n,f)
+    if n in ('home','find','write','jibun','ghosts'): part(n,f)
 req('DELETE',P)
