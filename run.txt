@@ -1,0 +1,14 @@
+待ち <urlopen error [Errno 61] Connection refused>
+待ち {"value":{"error":"session not created","message":"Could not create a session: The session timed out while connecting to a Safari instance. The following asynchronous operation timed out: Finding or launching a compatible remote Safari and waiting for its RWIApplication to appear.","stacktrace":""}}
+ホーム 402x714 はみ出し:calendar__week-track,calendar__week-page,calendar__grid
+押して開く True
+探す 402x714 はみ出し:なし
+書く 224,16,714
+小窓の数 1 確認段:true
+じぶん 402x714 はみ出し:jibun-chip
+ふりかえり 402x714 はみ出し:jibun-chip
+じぶん像 402x714 はみ出し:jibun-chip
+19-ghost-home 枠 187+47@70 273+74@70 386+212@70 637+101@70
+19-ghost-home 後 187+47@70 273+74@70 385+212@70 636+101@70
+20-ghost-find 枠 229+52@16 282+71@16 353+72@16 425+72@16 497+48@16 546+52@16 599+52@16 652+52@16 705+52@16 758+52@16 811+52@16 864+52@16 917+52@16
+20-ghost-find 後 229+52@16 282+71@16 353+72@16 424+72@16 496+48@16 545+52@16 598+52@16 651+52@16 704+52@16 757+52@16 810+52@16 863+52@16 916+52@16
