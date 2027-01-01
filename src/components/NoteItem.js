@@ -38,7 +38,7 @@ function TagChips({ tags }) {
 }
 
 // タップ(開く)・長押し(メニュー)・右クリック(メニュー)をまとめて扱う
-function usePress(note, onTap, onLongPress) {
+export function usePress(note, onTap, onLongPress) {
   const press = useRef(null);
   const suppressClick = useRef(false);
 
@@ -79,7 +79,7 @@ function usePress(note, onTap, onLongPress) {
         onLongPress(note);
       },
       onKeyDown(e) {
-        if (e.key === 'Enter' && onTap) onTap(note);
+        if (e.key === 'Enter' && onTap && e.target === e.currentTarget) onTap(note, e.currentTarget);
       },
     },
   };
@@ -95,7 +95,7 @@ export function NoteItem({ note, tags, variant, highlighted, onTap, onLongPress 
   useLayoutEffect(() => {
     const el = bodyRef.current;
     if (!el) return;
-    if (!isExpanded) setIsClamped(el.scrollHeight > el.clientHeight + 1);
+    if (!isExpanded) setIsClamped(el.scrollHeight > el.clientHeight + 10);
   }, [note.body, isExpanded, variant]);
 
   const noteTags = (note.tagIds || []).map((id) => tags.find((t) => t.id === id)).filter(Boolean);
@@ -104,13 +104,10 @@ export function NoteItem({ note, tags, variant, highlighted, onTap, onLongPress 
   const src = sourceOf(note);
   const clamped = !isExpanded && isClamped;
 
-  function handleClick() {
+  // 押すと読む画面が開く。その場で全部読むときは「続きを読む」
+  function handleClick(e) {
     if (consumeSuppressed()) return;
-    if (clamped) {
-      setIsExpanded(true);
-      return;
-    }
-    onTap && onTap(note);
+    onTap && onTap(note, e.currentTarget);
   }
 
   const body = html`
@@ -119,7 +116,13 @@ export function NoteItem({ note, tags, variant, highlighted, onTap, onLongPress 
       class=${`note-text${isExpanded ? '' : ' is-clamped'}${clamped ? ' is-overflowing' : ''}${note.body.length >= 180 ? ' is-long' : ''}`}
     ><${LinkedText} text=${note.body} /></div>
   `;
-  const more = clamped && html`<button class="note-more" onClick=${() => setIsExpanded(true)}>続きを読む</button>`;
+  const more = (isClamped || isExpanded) && html`<button
+    type="button"
+    class="note-more"
+    aria-expanded=${isExpanded}
+    onPointerDown=${(e) => e.stopPropagation()}
+    onClick=${(e) => { e.stopPropagation(); setIsExpanded(!isExpanded); }}
+  >${isExpanded ? 'たたむ' : '続きを読む'}</button>`;
   const meta = (src || noteTags.length > 0) && html`
     <div class="note-tags">
       ${src && html`<${SourceBadge} src=${src} />`}

@@ -142,7 +142,7 @@ export function relatedMemos(q, notes, tags, n = 4) {
       const body = m.body || '';
       const hit = words.filter((w) => body.includes(w)).length;
       const mine = (m.tagIds || []).some((id) => self.has(id));
-      const recent = (m.createdAt || 0) > since;
+      const recent = Date.parse(m.createdAt || 0) > since;
       return { m, hit, score: hit * 2 + similarity(base, body) * 4 + (mine ? 0.6 : 0) + (recent ? 0.3 : 0) };
     })
     .filter((r) => r.hit > 0 || r.score >= 1.2)

@@ -1,4 +1,3 @@
-import htm from 'htm';
 import React, { useEffect, useRef, useState } from 'react';
 import * as db from '../lib/db.js';
 import { formatDateHeading } from '../lib/format.js';
@@ -7,8 +6,11 @@ import { NoteItem, NOTE_STYLES } from './NoteItem.js';
 import { syncNow } from '../lib/sync.js';
 import { ACCENTS, readAccent, writeAccent } from '../lib/prefs.js';
 
-const html = htm.bind(React.createElement);
-const APP_VERSION = '3.4.0';
+import { Breadcrumbs } from './Breadcrumbs.js';
+import { Accordion } from './Accordion.js';
+import { html, ICON } from './ui.js';
+import { openFromMenu } from '../lib/nav.js';
+const APP_VERSION = '4.0.0';
 const LAST_EXPORT_KEY = 'shikou-memo:lastExportAt';
 const STALE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -88,7 +90,7 @@ function quickLink() {
   return new URL('./#new', window.location.href.split('#')[0]).toString();
 }
 
-export function SettingsView({ onManageTags, dataVersion, sync, noteStyle, onChangeNoteStyle, quickOpen, onChangeQuickOpen, onToast }) {
+export function SettingsView({ dataVersion, sync, noteStyle, onChangeNoteStyle, quickOpen, onChangeQuickOpen, onToast }) {
   const [noteCount, setNoteCount] = useState(0);
   const [firstNoteDate, setFirstNoteDate] = useState(null);
   const [lastExportAt, setLastExportAt] = useState(readLastExport());
@@ -163,9 +165,7 @@ export function SettingsView({ onManageTags, dataVersion, sync, noteStyle, onCha
 
   return html`
     <div class="settings-view">
-      <div class="view-header">
-        <div class="view-header__title">設定</div>
-      </div>
+      <header class="page__head"><${Breadcrumbs} /></header>
       <div class="settings-list">
         <div class="settings-row settings-row--static">
           <span>開いたらすぐ書く</span>
@@ -177,10 +177,10 @@ export function SettingsView({ onManageTags, dataVersion, sync, noteStyle, onCha
             onClick=${() => onChangeQuickOpen && onChangeQuickOpen(!quickOpen)}
           ><i></i></button>
         </div>
-        <div class="settings-hint">
+        <${Accordion} id="set.quick" title="くわしい説明" plain=${true} className="acc--hint">
           <div>アプリを開いたとき・10分以上たって戻ってきたときに、今日の入力画面から始まります。見るだけのときは ✕ で閉じるだけです。</div>
           <div>どのタブからでも、下の真ん中の「＋ 書く」で書けます。パソコンでは N キーで書く、/ キーで探す。</div>
-        </div>
+        <//>
 
         <button class="settings-row" onClick=${async () => {
           try {
@@ -191,9 +191,9 @@ export function SettingsView({ onManageTags, dataVersion, sync, noteStyle, onCha
           }
         }}>
           <span>すぐ書けるリンクをコピー</span>
-          <span class="settings-row__chevron">›</span>
+          <span class="settings-row__chevron">${ICON.right}</span>
         </button>
-        <div class="settings-hint">開くと入力画面から始まるリンクです。iPhoneの「ショートカット」アプリで「URLを開く」に入れると、背面タップやSiriからすぐ書けます（Safariで開くので、Safariでも1回だけ合言葉を入れておくと、書いたメモがこのアプリにも届きます）。リンクの最後に =本文 を付けると、その文が入った状態で開きます。</div>
+        <${Accordion} id="set.link" title="使い方" plain=${true} className="acc--hint">開くと入力画面から始まるリンクです。iPhoneの「ショートカット」アプリで「URLを開く」に入れると、背面タップやSiriからすぐ書けます（Safariで開くので、Safariでも1回だけ合言葉を入れておくと、書いたメモがこのアプリにも届きます）。リンクの最後に =本文 を付けると、その文が入った状態で開きます。<//>
 
         <div class="settings-card">
           <div class="settings-card__title">メモの見せ方</div>
@@ -207,7 +207,7 @@ export function SettingsView({ onManageTags, dataVersion, sync, noteStyle, onCha
                   class=${`segmented__item${noteStyle === s.key ? ' is-active' : ''}`}
                   onClick=${() => onChangeNoteStyle && onChangeNoteStyle(s.key)}
                 >
-                  ${s.label}
+                  <i class="choice__dot"></i>${s.label}
                 </button>
               `
             )}
@@ -232,9 +232,9 @@ export function SettingsView({ onManageTags, dataVersion, sync, noteStyle, onCha
         </div>
         <div class="settings-hint">＋ボタンや選んでいる日など、押す所と選んでいる所の色です。この端末だけで切り替わります。</div>
 
-        <button class="settings-row" onClick=${onManageTags}>
+        <button class="settings-row" onClick=${() => openFromMenu({ type: 'tags' })}>
           <span>タグを管理</span>
-          <span class="settings-row__chevron">›</span>
+          <span class="settings-row__chevron">${ICON.right}</span>
         </button>
 
         <div class="settings-row settings-row--static settings-row--sync">

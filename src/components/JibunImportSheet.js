@@ -3,7 +3,7 @@
 // ② ふつうの文章は「整理する」でAIが記録の形に直す。どちらも確認してから保存する
 import React, { useState } from 'react';
 import { parseRecord, similarity, structureText, markSimilar, shortDate, linkedRecord } from '../lib/jibun.js';
-import { html, ThemeLabel, Certainty, Sheet } from './jibunParts.js';
+import { html, ThemeLabel, Certainty, Sheet, Fold } from './jibunParts.js';
 
 // 1件ぶんの確認表示。前の考えと食い違うものは、置きかえるか両方残すかを選べる
 function RecordPreview({ rec, insights, merges, onToggle, keeps, onKeep }) {
@@ -73,14 +73,14 @@ function QuestionLinks({ rec, questions, primaryId, picked, onToggle }) {
     .map((x) => x.q);
   if (!list.length) return null;
   return html`
-    <details class="jibun-fold">
+    <${Fold} id="import.links">
       <summary>ほかの問いにも結ぶ${picked.size ? `(${picked.size}件選択中)` : ''}</summary>
       <div class="jibun-links__list">
         ${list.map((q) => html`
           <button key=${q.id} type="button" class=${`jibun-link${picked.has(q.id) ? ' is-active' : ''}`} onClick=${() => onToggle(q.id)}><${ThemeLabel} theme=${q.theme} />${q.question}</button>
         `)}
       </div>
-    </details>
+    <//>
   `;
 }
 
@@ -152,8 +152,8 @@ export function ImportSheet({ initialText, insights, questions, fixedQuestion, o
     onImport([...out, ...extra], text);
   }
 
-  const foot = !shown ? html`
-    <button class="jibun-btn jibun-btn--plain" onClick=${onClose}>閉じる</button>
+  const foot = (close) => !shown ? html`
+    <button class="jibun-btn jibun-btn--plain" onClick=${close}>閉じる</button>
     <span>
       <button class="jibun-btn jibun-btn--ghost" disabled=${aiBusy} onClick=${paste}>貼り付け</button>
       <button class="jibun-btn" disabled=${text.trim().length < 30 || aiBusy} onClick=${organize}>${aiBusy ? '整理中…' : '整理する'}</button>
@@ -164,7 +164,7 @@ export function ImportSheet({ initialText, insights, questions, fixedQuestion, o
   `;
 
   return html`
-    <${Sheet} title=${fixedQuestion ? 'この問いの記録を貼る' : '話した記録を貼る'} onClose=${onClose} foot=${foot}>
+    <${Sheet} title=${fixedQuestion ? 'この問いの記録を貼る' : '話した記録を貼る'} onClose=${onClose} dirty=${() => !!text.trim() && text !== (initialText || '')} foot=${foot}>
       ${fixedQuestion && html`<div class="jibun-fixedq"><${ThemeLabel} theme=${fixedQuestion.theme} />${fixedQuestion.question}</div>`}
       ${!shown ? html`
         <textarea

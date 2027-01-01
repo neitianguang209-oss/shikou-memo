@@ -1,13 +1,16 @@
-import htm from 'htm';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Calendar } from './Calendar.js';
 import { NoteItem } from './NoteItem.js';
-import { ActionSheet } from './ActionSheet.js';
-import * as db from '../lib/db.js';
+import { Carousel } from './Carousel.js';
+import { Words } from './Words.js';
+import { Blank, html, Skeleton, useMemoData } from './ui.js';
 import { syncNow } from '../lib/sync.js';
+import { useUi } from '../lib/uiState.js';
+import { pan, play, reduced, rectOf, useSwipe, MS } from '../lib/motion.js';
+import { byOld, mainTagId, reviewCards, shortWords, weekRange } from '../lib/stats.js';
+import { tagColorVars } from '../lib/tagColors.js';
 import { formatDateHeading, todayDateKey, toDateKey, dateKeyToDate } from '../lib/format.js';
 
-const html = htm.bind(React.createElement);
 // 上に残る「週の帯」の高さ(測れないときの目安。この分だけ月のカレンダーが隠れたら帯を出す)
 const MINI_BAR_HEIGHT = 104;
 
@@ -22,38 +25,72 @@ function syncWaitingText(sync) {
   return '';
 }
 
-// 1か月前・1年前の同じ日('YYYY-MM-DD')。その月に同じ日が無いときは null
-function sameDayAgo(dateKey, months) {
-  const d = dateKeyToDate(dateKey);
-  const t = new Date(d.getFullYear(), d.getMonth() - months, d.getDate());
-  return t.getDate() === d.getDate() ? toDateKey(t) : null;
+// 別の画面へ行って戻っても、見ていた日のまま(今日を見ていたなら、日付が変わっても今日)
+let kept = null;
+function startDay() {
+  return kept && !kept.today ? kept.key : todayDateKey();
 }
 
-function firstLine(body, max = 42) {
-  const line = (body || '').split('\n').find((l) => l.trim()) || '';
-  return line.length > max ? `${line.slice(0, max)}…` : line;
+// ふりかえりのカード1枚
+function ReviewCard({ c }) {
+  const { tags, openNote, openTag, openWeek } = useMemoData();
+  if (c.type === 'week') {
+    return html`
+      <button type="button" class="rev" onClick=${(e) => openWeek(c.start, e.currentTarget)}>
+        <span class="rev__label">${c.label}</span>
+        <b class="rev__big">${c.count}件・${c.days}日</b>
+        <span class="rev__sub">${weekRange(c.start)}に書いたメモ。押すと、この週の言葉と日ごとのメモが開きます。</span>
+      </button>
+    `;
+  }
+  if (c.type === 'tag') {
+    return html`
+      <button type="button" class="rev has-tag" style=${tagColorVars(c.tag.colorKey)} onClick=${(e) => openTag(c.tag.id, e.currentTarget)}>
+        <span class="rev__label">${c.label}</span>
+        <b class="rev__big">#${c.tag.name}<small>2週間で${c.count}件</small></b>
+        <span class="rev__sub">${shortWords(c.note.body, 50)}</span>
+      </button>
+    `;
+  }
+  const main = tags.find((t) => t.id === mainTagId(c.note));
+  return html`
+    <button type="button" class=${`rev${main ? ' has-tag' : ''}`} style=${main ? tagColorVars(main.colorKey) : null} onClick=${(e) => openNote(c.note, { el: e.currentTarget })}>
+      <span class="rev__label">${c.label}<small>${formatDateHeading(c.note.dateKey)}</small></span>
+      <${Words} text=${shortWords(c.note.body)} place=${`home.${c.key}`} />
+    </button>
+  `;
 }
 
-export function HomeView({ jump, onJumpConsumed, onToast, dataVersion, onChanged, sync, noteStyle, tags, drafts, onOpenDraft, onWrite, onEdit, onViewDate, onMakeQuestion }) {
-  const [selectedDateKey, setSelectedDateKey] = useState(todayDateKey());
+export function HomeView({ jump, onJumpConsumed, sync, noteStyle, drafts, onOpenDraft, onViewDate }) {
+  const { notes: allNotes, tags, ready, failed, retry, openNote, openOverview, noteActions, write } = useMemoData();
+  const [selectedDateKey, setSelectedDateKey] = useState(() => (jump ? jump.dateKey : startDay()));
   const [today, setToday] = useState(todayDateKey());
-  const initialDate = new Date();
-  const [calMonth, setCalMonth] = useState({ year: initialDate.getFullYear(), month: initialDate.getMonth() });
-  const [calendarExpanded, setCalendarExpanded] = useState(true);
-  const [notes, setNotes] = useState([]);
-  const [notesLoaded, setNotesLoaded] = useState(false);
-  // 日付 → その日のメモの先頭タグ(書いた順。タグなしは null)。カレンダーの色の点に使う
-  const [dayTagIds, setDayTagIds] = useState(new Map());
-  const [dotsLoaded, setDotsLoaded] = useState(false);
+  const firstDate = dateKeyToDate(selectedDateKey);
+  const [calMonth, setCalMonth] = useState({ year: firstDate.getFullYear(), month: firstDate.getMonth() });
+  // 週だけか月か。押したほうを覚える(最初は週だけ)
+  const [calendarMode, setCalendarMode] = useUi('calendar', 'week');
+  const calendarExpanded = calendarMode === 'month';
   const [highlightedId, setHighlightedId] = useState(null);
-  const [actionSheetNote, setActionSheetNote] = useState(null);
-  // 今日を見ているときに出す「1か月前・1年前のきょう」
-  const [memories, setMemories] = useState([]);
+  const notes = useMemo(() => allNotes.filter((n) => n.dateKey === selectedDateKey).sort(byOld), [allNotes, selectedDateKey]);
+  // 日付 → その日のメモの主タグ(書いた順。タグなしは null)。カレンダーの色の点に使う
+  const dayTagIds = useMemo(() => {
+    const map = new Map();
+    for (const n of [...allNotes].sort(byOld)) {
+      if (!map.has(n.dateKey)) map.set(n.dateKey, []);
+      map.get(n.dateKey).push(mainTagId(n));
+    }
+    return map;
+  }, [allNotes]);
+  // 今日のメモの下に出す振り返り(今日を見ているときだけ)
+  const cards = useMemo(() => (selectedDateKey === today ? reviewCards(allNotes, tags, today) : []), [allNotes, tags, today, selectedDateKey]);
   // 月のカレンダーが上に流れて見えなくなったら、週の帯を上に出す
   const [compact, setCompact] = useState(false);
   // メモが少ない日でも、週の帯の位置までスクロールできるだけの高さをメモ欄に持たせる
   const [notesMinHeight, setNotesMinHeight] = useState(0);
-  const notesDragRef = useRef(null);
+  const calRef = useRef(null);
+  const notesRef = useRef(null);
+  const listRef = useRef(null);
+  const craneRef = useRef(null);
   const selectedRef = useRef(selectedDateKey);
   selectedRef.current = selectedDateKey;
   const headerRef = useRef(null);
@@ -63,25 +100,6 @@ export function HomeView({ jump, onJumpConsumed, onToast, dataVersion, onChanged
 
   function miniHeight() {
     return (miniBarRef.current && miniBarRef.current.offsetHeight) || MINI_BAR_HEIGHT;
-  }
-
-  async function reloadNotes() {
-    const list = await db.getNotesByDateKey(selectedDateKey);
-    setNotes(list);
-    setNotesLoaded(true);
-  }
-
-  async function reloadDots() {
-    const all = await db.getAllNotes();
-    all.sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
-    const map = new Map();
-    for (const n of all) {
-      const list = map.get(n.dateKey) || [];
-      list.push((n.tagIds && n.tagIds[0]) || null);
-      map.set(n.dateKey, list);
-    }
-    setDayTagIds(map);
-    setDotsLoaded(true);
   }
 
   // 日付 → メモの件数。カレンダーの量のバーに使う
@@ -106,18 +124,10 @@ export function HomeView({ jump, onJumpConsumed, onToast, dataVersion, onChanged
     return out;
   }, [dayTagIds, tags]);
 
-  // dataVersion はクラウドから別の端末の変更や復元が届いたときに増える
-  useEffect(() => {
-    reloadNotes();
-  }, [selectedDateKey, dataVersion]);
-
-  useEffect(() => {
-    reloadDots();
-  }, [dataVersion]);
-
   // 見ている日を親に伝える(過去の日を見ながら書くとき、その日に書く近道を出すため)
   useEffect(() => {
     onViewDate && onViewDate(selectedDateKey);
+    kept = { key: selectedDateKey, today: selectedDateKey === todayDateKey() };
   }, [selectedDateKey]);
 
   // 前・次に「メモがある日」(空の日を飛ばして行き来する)
@@ -130,24 +140,6 @@ export function HomeView({ jump, onJumpConsumed, onToast, dataVersion, onChanged
     }
     return { prevKey: prev, nextKey: next };
   }, [dayTagIds, selectedDateKey]);
-
-  // 今日を見ているときだけ、1か月前・1年前の同じ日にメモがあれば最初の一行を見せる
-  useEffect(() => {
-    let alive = true;
-    if (selectedDateKey !== today) {
-      setMemories([]);
-      return undefined;
-    }
-    const wanted = [
-      { label: '1か月前のきょう', key: sameDayAgo(today, 1) },
-      { label: '1年前のきょう', key: sameDayAgo(today, 12) },
-    ].filter((m) => m.key && dayTagIds.has(m.key));
-    Promise.all(wanted.map(async (m) => {
-      const list = await db.getNotesByDateKey(m.key);
-      return { ...m, count: list.length, line: list.length ? firstLine(list[0].body) : '' };
-    })).then((list) => { if (alive) setMemories(list.filter((m) => m.count > 0)); });
-    return () => { alive = false; };
-  }, [selectedDateKey, today, dayTagIds]);
 
   // 開きっぱなしで日付が変わっていたら「今日」を進める
   useEffect(() => {
@@ -212,6 +204,36 @@ export function HomeView({ jump, onJumpConsumed, onToast, dataVersion, onChanged
     onJumpConsumed && onJumpConsumed();
   }, [jump && jump.token]);
 
+  // 日を変えたら、進む向きへ横に送る
+  const shownDay = useRef(selectedDateKey);
+  useLayoutEffect(() => {
+    if (shownDay.current === selectedDateKey) return;
+    const dir = selectedDateKey > shownDay.current ? 1 : -1;
+    shownDay.current = selectedDateKey;
+    pan(listRef.current, dir);
+  }, [selectedDateKey]);
+
+  // 週 ⇔ 月。選んでいる週がその場に残ったまま、まわりの週が広がる(引く)
+  function toggleCalendar() {
+    const row = Math.floor((new Date(calMonth.year, calMonth.month, 1).getDay() + dateKeyToDate(selectedDateKey).getDate() - 1) / 7);
+    craneRef.current = { h: headerRef.current.offsetHeight, row };
+    setCalendarMode(calendarExpanded ? 'week' : 'month');
+  }
+  useLayoutEffect(() => {
+    const from = craneRef.current;
+    craneRef.current = null;
+    if (!from || reduced()) return;
+    const header = headerRef.current;
+    const diff = header.offsetHeight - from.h;
+    play(notesRef.current, [{ transform: `translateY(${-diff}px)` }, { transform: 'none' }], MS.crane);
+    if (diff > 0) {
+      const grid = calRef.current.querySelector('.calendar__grid');
+      const cell = grid && grid.querySelector('.calendar__cell');
+      play(grid, [{ transform: `translateY(${-from.row * (cell ? cell.offsetHeight : 52)}px)`, opacity: 0.5 }, { transform: 'none', opacity: 1 }], MS.crane);
+      play(calRef.current, [{ clipPath: `inset(0 0 ${diff}px 0)` }, { clipPath: 'inset(0 0 0 0)' }], MS.crane);
+    }
+  }, [calendarExpanded]);
+
   // 選択中の日付が変わったら、カレンダーに表示する月もそれに追従させる
   useEffect(() => {
     const d = dateKeyToDate(selectedDateKey);
@@ -221,7 +243,10 @@ export function HomeView({ jump, onJumpConsumed, onToast, dataVersion, onChanged
   useEffect(() => {
     if (!highlightedId) return;
     const el = document.getElementById(`note-${highlightedId}`);
-    if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (!el) return undefined;
+    el.scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' });
+    // 書いたメモが、一覧の自分の場所へ収まる
+    if (!reduced()) play(el, [{ transform: 'translateY(-36px) scale(0.97)', opacity: 0.2 }, { transform: 'none', opacity: 1 }], MS.dolly);
     const timer = setTimeout(() => setHighlightedId(null), 1800);
     return () => clearTimeout(timer);
   }, [highlightedId, notes]);
@@ -260,18 +285,7 @@ export function HomeView({ jump, onJumpConsumed, onToast, dataVersion, onChanged
     });
   }
 
-  function handleNotesPointerDown(e) {
-    notesDragRef.current = { x: e.clientX, y: e.clientY };
-  }
-  function handleNotesPointerUp(e) {
-    if (!notesDragRef.current) return;
-    const dx = e.clientX - notesDragRef.current.x;
-    const dy = e.clientY - notesDragRef.current.y;
-    notesDragRef.current = null;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-      shiftDay(dx < 0 ? 1 : -1);
-    }
-  }
+  const swipe = useSwipe(shiftDay);
 
   function jumpToToday() {
     selectDate(todayDateKey());
@@ -282,39 +296,16 @@ export function HomeView({ jump, onJumpConsumed, onToast, dataVersion, onChanged
     if (scroller) scroller.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  async function copyNote(note) {
-    try {
-      await navigator.clipboard.writeText(note.body);
-      onToast && onToast('コピーしました');
-    } catch (e) {
-      onToast && onToast('コピーできませんでした');
-    }
-  }
-
-  // 確かめずにすぐ消し、数秒だけ「元に戻す」を出す
-  async function deleteNow(note) {
-    await db.deleteNote(note.id);
-    await reloadNotes();
-    await reloadDots();
-    onToast && onToast({
-      text: 'メモを削除しました',
-      action: {
-        label: '元に戻す',
-        run: async () => {
-          // 消した印より新しい時刻にして戻す(クラウドでも戻る)
-          await db.addNote({ ...note, updatedAt: new Date(Date.now() + 5).toISOString() });
-          onChanged && onChanged();
-          setHighlightedId(note.id);
-        },
-      },
-    });
-  }
-
   const isToday = selectedDateKey === today;
   const waiting = syncWaitingText(sync);
-  const showFirstSync = dotsLoaded && dayTagIds.size === 0 && sync && !sync.everSynced;
-  const showEmpty = notesLoaded && notes.length === 0 && !showFirstSync;
+  const showFirstSync = ready && dayTagIds.size === 0 && sync && !sync.everSynced;
+  const showEmpty = ready && notes.length === 0 && !showFirstSync;
   const variant = noteStyle || 'bubble';
+  // この日に書いた種類。下へ送っても上に残る
+  const kinds = tags.map((t) => ({ t, n: notes.filter((x) => mainTagId(x) === t.id).length })).filter((x) => x.n);
+  const daySum = notes.length > 0 && html`
+    <div class="day-sum"><span>${notes.length}件</span>${kinds.map(({ t, n }) => html`<span key=${t.id} style=${tagColorVars(t.colorKey)}><i class="tag-dot"></i>${t.name} ${n}</span>`)}</div>
+  `;
 
   const items = notes.map(
     (note) => html`
@@ -324,8 +315,8 @@ export function HomeView({ jump, onJumpConsumed, onToast, dataVersion, onChanged
         tags=${tags}
         variant=${variant}
         highlighted=${highlightedId === note.id}
-        onTap=${(n) => onEdit(n)}
-        onLongPress=${(n) => setActionSheetNote(n)}
+        onTap=${(n, el) => openNote(n, { el })}
+        onLongPress=${noteActions}
       />
     `
   );
@@ -355,6 +346,7 @@ export function HomeView({ jump, onJumpConsumed, onToast, dataVersion, onChanged
             onChangeMonth=${changeMonth}
             onShiftWeek=${shiftWeek}
           />
+          ${daySum}
         </div>
       </div>
       <div class="home__header" ref=${headerRef}>
@@ -363,15 +355,11 @@ export function HomeView({ jump, onJumpConsumed, onToast, dataVersion, onChanged
             ${formatDateHeading(selectedDateKey)}
           </button>
           ${!isToday && html`<button class="home__today-btn" onClick=${jumpToToday}>今日</button>`}
-          <button
-            class="home__calendar-toggle"
-            onClick=${() => setCalendarExpanded((v) => !v)}
-            aria-label=${calendarExpanded ? 'カレンダーを週だけにする' : 'カレンダーを月で表示'}
-          >
-            ${calendarExpanded ? CHEVRON_UP : CHEVRON_DOWN}
+          <button type="button" class="home__range" aria-expanded=${calendarExpanded} onClick=${toggleCalendar}>
+            <span>${calendarExpanded ? '週だけ' : '月で見る'}</span>${calendarExpanded ? CHEVRON_UP : CHEVRON_DOWN}
           </button>
         </div>
-        <${Calendar}
+        <div ref=${calRef}><${Calendar}
           year=${calMonth.year}
           month=${calMonth.month}
           selectedDateKey=${selectedDateKey}
@@ -382,14 +370,20 @@ export function HomeView({ jump, onJumpConsumed, onToast, dataVersion, onChanged
           onSelectDate=${selectDate}
           onChangeMonth=${changeMonth}
           onShiftWeek=${shiftWeek}
-        />
+        /></div>
+        ${calendarExpanded && html`
+          <button type="button" class="home__all" onClick=${() => openOverview(toDateKey(new Date(calMonth.year, calMonth.month, 1)).slice(0, 7), rectOf(calRef.current))}>もっと引いて、全体を見る</button>
+        `}
+        ${daySum}
       </div>
       <div
+        ref=${notesRef}
         class=${`home__notes home__notes--${variant}`}
         style=${notesMinHeight ? { minHeight: `${notesMinHeight}px` } : null}
-        onPointerDown=${handleNotesPointerDown}
-        onPointerUp=${handleNotesPointerUp}
+        ...${swipe}
       >
+        ${failed && html`<${Blank} text="メモを読み込めませんでした" sub="この端末の中のメモは消えていません。" action="もう一度" onAction=${retry} />`}
+        ${!ready && !failed && html`<${Skeleton} />`}
         ${showFirstSync && html`
           <div class="sync-banner" role="status">
             ${sync.phase === 'nokey'
@@ -410,20 +404,11 @@ export function HomeView({ jump, onJumpConsumed, onToast, dataVersion, onChanged
             <span class="inbox-banner__chevron" aria-hidden="true">›</span>
           </button>
         `}
+        <div ref=${listRef}>
         ${showEmpty && html`
           <div class="home__empty">
             <div>${isToday ? 'まだ今日のメモはありません' : 'この日のメモはありません'}</div>
-            <button class="home__empty-write" onClick=${onWrite}>書く</button>
-          </div>
-        `}
-        ${memories.length > 0 && html`
-          <div class="memories">
-            ${memories.map((m) => html`
-              <button key=${m.key} class="memories__item" onClick=${() => selectDate(m.key)}>
-                <span class="memories__label">${m.label}<span class="memories__count">${m.count}件</span></span>
-                <span class="memories__line">${m.line}</span>
-              </button>
-            `)}
+            <button class="home__empty-write" onClick=${() => write(isToday ? {} : { dateKey: selectedDateKey })}>書く</button>
           </div>
         `}
         ${notes.length > 0 && (variant === 'timeline'
@@ -431,6 +416,8 @@ export function HomeView({ jump, onJumpConsumed, onToast, dataVersion, onChanged
           : variant === 'diary'
           ? html`<div class="diary-paper">${items}</div>`
           : items)}
+        </div>
+        <${Carousel} label="ふりかえり" items=${cards} render=${(c) => html`<${ReviewCard} c=${c} />`} />
         ${(prevKey || nextKey) && html`
           <div class="day-nav">
             ${prevKey
@@ -442,18 +429,6 @@ export function HomeView({ jump, onJumpConsumed, onToast, dataVersion, onChanged
           </div>
         `}
       </div>
-      ${actionSheetNote && html`
-        <${ActionSheet}
-          onClose=${() => setActionSheetNote(null)}
-          actions=${[
-            { label: '編集(本文・タグ・日付)', onSelect: () => onEdit(actionSheetNote) },
-            { label: 'コピー', onSelect: () => copyNote(actionSheetNote) },
-            // 「じぶん」の問いストックへ。メモの文をそのまま問いの下書きにする
-            ...(onMakeQuestion ? [{ label: '問いにする', onSelect: () => onMakeQuestion(actionSheetNote.body) }] : []),
-            { label: '削除', danger: true, onSelect: () => deleteNow(actionSheetNote) },
-          ]}
-        />
-      `}
     </div>
   `;
 }

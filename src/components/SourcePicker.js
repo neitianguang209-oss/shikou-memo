@@ -1,9 +1,7 @@
-import htm from 'htm';
 import React, { useEffect, useRef, useState } from 'react';
 import * as db from '../lib/db.js';
 import { SOURCE_KINDS, kindOf, recentNames, namesFromNotes, sourceText } from '../lib/sources.js';
-
-const html = htm.bind(React.createElement);
+import { html } from './ui.js';
 const URL_RE = /^https?:\/\/\S+$/i;
 
 // 入力画面の「どこから」。押すと種類(本・SNS・人の話…)を選び、誰・何からを一言書ける。
@@ -12,6 +10,11 @@ export function SourcePicker({ value, onChange }) {
   const [open, setOpen] = useState(false);
   const [names, setNames] = useState([]);
   const nameRef = useRef(null);
+  const boxRef = useRef(null);
+  // 開いた中身が小窓の下に隠れないように、見える所まで動かす
+  useEffect(() => {
+    if (open && boxRef.current) boxRef.current.scrollIntoView({ block: 'nearest' });
+  }, [open, value && value.kind, names.length]);
   const kind = value ? kindOf(value.kind) : null;
 
   // 種類を選んだら、最近使った名前と、今までのメモでよく使った名前を候補に出す
@@ -56,21 +59,22 @@ export function SourcePicker({ value, onChange }) {
   }
 
   return html`
-    <div class="src-pick" role="group" aria-label="どこから">
+    <div class="src-pick" ref=${boxRef} role="group" aria-label="どこから">
       <div class="src-pick__head">
         <span>どこから？</span>
         ${value && html`<button type="button" class="src-pick__none" onClick=${() => { onChange(null); setOpen(false); }}>なし</button>`}
         <button type="button" class="src-pick__done" onClick=${() => setOpen(false)}>決める</button>
       </div>
-      <div class="src-pick__kinds">
+      <div class="src-pick__kinds" role="radiogroup" aria-label="どこからの種類">
         ${SOURCE_KINDS.map((k) => html`
           <button
             key=${k.key}
             type="button"
             class=${`src-pick__kind src-mark--${k.key}${value && value.kind === k.key ? ' is-on' : ''}`}
-            aria-pressed=${!!(value && value.kind === k.key)}
+            role="radio"
+            aria-checked=${!!(value && value.kind === k.key)}
             onClick=${() => pickKind(k.key)}
-          >${k.icon}<span>${k.label}</span></button>
+          ><i class="choice__dot"></i>${k.icon}<span>${k.label}</span></button>
         `)}
       </div>
       ${value && html`

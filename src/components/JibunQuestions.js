@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { themeStyle, shortDate, suggestQuestions } from '../lib/jibun.js';
 import { stageOf, isActive, thisMonth, monthLabel, phaseOf, SESSION_MIN } from '../lib/jibunSession.js';
-import { html, ThemeLabel, Certainty } from './jibunParts.js';
+import { html, ThemeLabel, Certainty, Fold } from './jibunParts.js';
 
 // 20分セッション中の帯。経過時間は始めた時刻から数えるので、AIのアプリに行っていても正しい
 export function SessionBar({ session, onWrap, onPaste, onReopen, onEnd }) {
@@ -117,14 +117,14 @@ export function Questions({ data, inFilter, onOpen, onCatch, onAdd, onPaste }) {
       <button type="submit" disabled=${!word.trim() || busy}>入れる</button>
     </form>
     ${catches.length > 0 && html`
-      <details class="jibun-fold jibun-fold--card">
+      <${Fold} id="catch" class="jibun-fold jibun-fold--card">
         <summary>違和感メモ ${catches.length}件(タップで問いにする)</summary>
         ${catches.map((q) => html`
           <button key=${q.id} type="button" class="jibun-log jibun-log--btn" onClick=${() => onOpen(q)}>
             <span class="jibun-meta">${shortDate(q.created_at)}</span><span>${q.question}</span>
           </button>
         `)}
-      </details>
+      <//>
     `}
     ${todayQ && head(todayQ, '今日の問い')}
     ${monthQ && head(monthQ, `${monthLabel(ym)}の問い`)}
@@ -133,10 +133,10 @@ export function Questions({ data, inFilter, onOpen, onCatch, onAdd, onPaste }) {
     ${fresh.length ? list(allFresh ? fresh : fresh.slice(0, 5)) : html`<div class="jibun-empty">右下の＋で足せます。</div>`}
     ${fresh.length > 5 && html`<button class="jibun-more" onClick=${() => setAllFresh(!allFresh)}>${allFresh ? 'たたむ' : `ほか${fresh.length - 5}件を見る`}</button>`}
     ${closed.length > 0 && html`
-      <details class="jibun-fold">
+      <${Fold} id="closed">
         <summary>卒業・保留した問い(${closed.length})</summary>
         ${list(closed, true)}
-      </details>
+      <//>
     `}
     <button class="jibun-import-link" onClick=${() => onPaste()}>話した内容を貼る</button>
     <${Suggest} stock=${stock} onAdd=${onAdd} />

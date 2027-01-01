@@ -3,7 +3,7 @@
 // 就活用(career)と、人として(whole。恋愛・人生観も入る、本人だけが見る)の2つ。
 import React, { useState } from 'react';
 import { shortId, SHUKATSU_MODES } from '../lib/jibun.js';
-import { html, ThemeLabel, Certainty } from './jibunParts.js';
+import { html, ThemeLabel, Certainty, Fold } from './jibunParts.js';
 
 const SCOPE_STORE = 'jibun-note:storyScope';
 export const SCOPES = [
@@ -211,14 +211,14 @@ export function Story({ data, scope, onScope, onRemake, remaking, onAddQuestion,
         `}
 
         ${list.length > 1 && html`
-          <details class="jibun-fold">
+          <${Fold} id="s.a">
             <summary>前の版を見る(${list.length - 1})</summary>
             ${list.slice(1).map((x, n) => html`
               <button key=${x.id} type="button" class="jibun-log jibun-log--btn" onClick=${() => { setVer(n + 1); document.querySelector('.app-body')?.scrollTo({ top: 0, behavior: 'smooth' }); }}>
                 <span class="jibun-meta">${dayLabel(x.created_at)}</span><span>${x.body.one_line}</span>
               </button>
             `)}
-          </details>
+          <//>
         `}
       `}
     </div>

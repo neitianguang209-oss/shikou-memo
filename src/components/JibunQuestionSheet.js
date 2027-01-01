@@ -1,10 +1,10 @@
 // 問いを開いたカード。今の仮説 → 20分で掘る が主役で、くわしい中身は折りたたむ
 import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { Modal } from './Modal.js';
 import { CERTAINTY, shortDate, profileFor } from '../lib/jibun.js';
 import { LENSES, STYLES, readStyle, writeStyle, stageOf, talksOf, relatedFor, keywordsOf, thisMonth, addMonth, monthLabel, GENZAICHI_LABEL } from '../lib/jibunSession.js';
 import { ageLabel, isStale } from './JibunProfile.js';
-import { html, ThemeLabel, ThemeChips, Certainty, Sheet } from './jibunParts.js';
+import { html, ThemeLabel, ThemeChips, Certainty, Sheet, Fold } from './jibunParts.js';
 
 const AI_STORE = 'jibun-note:ai';
 const readAi = () => { try { return localStorage.getItem(AI_STORE) === 'claude' ? 'claude' : 'chatgpt'; } catch (e) { return 'chatgpt'; } };
@@ -16,30 +16,24 @@ export function AddSheet({ initialText, initialTheme, onClose, onAdd }) {
   const ref = useRef(null);
   useEffect(() => {
     if (ref.current) setTimeout(() => ref.current && ref.current.focus(), 50);
-    function onKey(e) { if (e.key === 'Escape') { e.stopImmediatePropagation(); onClose(); } }
-    document.addEventListener('keydown', onKey, true);
-    return () => document.removeEventListener('keydown', onKey, true);
   }, []);
-  return createPortal(html`
-    <div class="overlay overlay--top" onClick=${(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div class="modal-card jibun-sheet" role="dialog" aria-label="問いを足す">
-        <div class="modal-card__title">問いを足す</div>
+  return html`
+    <${Modal} place="top" className="jibun-sheet" title="問いを足す" onClose=${onClose} dirty=${() => !!text.trim() && text !== (initialText || '')}>
         <textarea ref=${ref} class="jibun-sheet__text" placeholder="例: 最近いちばん悔しかったことは?" value=${text} onInput=${(e) => setText(e.target.value)}></textarea>
         <${ThemeChips} value=${theme} onChange=${setTheme} />
-        <div class="jibun-row jibun-row--between">
-          <button class="jibun-btn jibun-btn--plain" onClick=${onClose}>閉じる</button>
+        <div class="jibun-row jibun-row--end">
           <button class="jibun-btn" disabled=${!text.trim()} onClick=${() => onAdd(text.trim(), theme)}>足す</button>
         </div>
-      </div>
-    </div>
-  `, document.body);
+    <//>
+  `;
 }
 
-function HypothesisBox({ q, onSave }) {
+function HypothesisBox({ q, onSave, dirtyRef }) {
   const [editing, setEditing] = useState(false);
   const [hypo, setHypo] = useState('');
   const [evi, setEvi] = useState('');
   const [cert, setCert] = useState(1);
+  dirtyRef.current = editing && (hypo.trim() !== (q.hypothesis || '') || evi.trim() !== (q.evidence || ''));
   function open() {
     setHypo(q.hypothesis || '');
     setEvi(q.evidence || '');
@@ -61,11 +55,11 @@ function HypothesisBox({ q, onSave }) {
       <input class="modal-card__input" value=${hypo} placeholder="たぶん、〜だから〜" onInput=${(e) => setHypo(e.target.value)} />
       <span class="jibun-hypo__label">根拠になった具体的な出来事</span>
       <textarea class="jibun-sheet__text" placeholder="いつ・何があった・自分は何をした" value=${evi} onInput=${(e) => setEvi(e.target.value)}></textarea>
-      <div class="segmented">
+      <div class="segmented" role="radiogroup">
         ${[1, 2, 3].map((n) => html`
-          <button key=${n} type="button" disabled=${n > 1 && !evi.trim()}
+          <button key=${n} type="button" role="radio" aria-checked=${(evi.trim() ? cert : 1) === n} disabled=${n > 1 && !evi.trim()}
             class=${`segmented__item${(evi.trim() ? cert : 1) === n ? ' is-active' : ''}`}
-            onClick=${() => setCert(n)}>${CERTAINTY[n]}</button>
+            onClick=${() => setCert(n)}><i class="choice__dot"></i>${CERTAINTY[n]}</button>
         `)}
       </div>
       ${!evi.trim() && html`<p class="jibun-hint">出来事が1つもない間は「なんとなく」になります。</p>`}
@@ -118,6 +112,8 @@ export function QuestionSheet({ q, data, onClose, onSave, onStart, onPaste, onOp
   const [lens, setLens] = useState('');
   const [style, setStyle] = useState(readStyle);
   const [words, setWords] = useState(null);
+  const hypoDirty = useRef(false);
+  const dirty = () => hypoDirty.current || (editing && !!text.trim() && text.trim() !== q.question);
   const talks = talksOf(q, data.talks);
   const rel = relatedFor(q, data);
   const now = profileFor(data, q.theme);
@@ -132,7 +128,7 @@ export function QuestionSheet({ q, data, onClose, onSave, onStart, onPaste, onOp
 
   if (catching) {
     return html`
-      <${Sheet} title="違和感を問いにする" onClose=${onClose} foot=${html`
+      <${Sheet} title="違和感を問いにする" onClose=${onClose} dirty=${dirty} foot=${html`
         <button class="jibun-btn jibun-btn--plain" onClick=${() => onSave(q, { status: 'しまう' }, '消しました')}>消す</button>
         <button class="jibun-btn" disabled=${!text.trim()} onClick=${() => onSave(q, { question: text.trim(), theme, status: 'ストック' }, '問いにしました')}>問いにする</button>
       `}>
@@ -145,7 +141,7 @@ export function QuestionSheet({ q, data, onClose, onSave, onStart, onPaste, onOp
   }
 
   return html`
-    <${Sheet} label="問い" onClose=${onClose} foot=${html`
+    <${Sheet} label="問い" onClose=${onClose} dirty=${dirty} foot=${(close) => html`
       <span>
         ${closed
           ? html`<button class="jibun-btn jibun-btn--plain" onClick=${() => onSave(q, { status: q.times_talked ? '話した' : 'ストック' }, '戻しました')}>問いに戻す</button>`
@@ -156,7 +152,7 @@ export function QuestionSheet({ q, data, onClose, onSave, onStart, onPaste, onOp
       </span>
       <button class="jibun-btn jibun-btn--ghost" onClick=${() => {
         const p = edited();
-        Object.keys(p).length ? onSave(q, p, '保存しました') : onClose();
+        Object.keys(p).length ? onSave(q, p, '保存しました') : close();
       }}>閉じる</button>
     `}>
       <div class="jibun-qhead">
@@ -174,17 +170,17 @@ export function QuestionSheet({ q, data, onClose, onSave, onStart, onPaste, onOp
         <button type="button" class="jibun-qtext" onClick=${() => setEditing(true)}>${q.question}</button>
       `}
 
-      <${HypothesisBox} q=${q} onSave=${onSave} />
+      <${HypothesisBox} q=${q} onSave=${onSave} dirtyRef=${hypoDirty} />
 
       <button class="jibun-btn jibun-btn--wide jibun-btn--start" onClick=${() => onStart(q, { ai, lens, style })}>${style === 'deep' ? '20分で掘る' : 'この問いで話す'}</button>
-      <div class="segmented">
+      <div class="segmented" role="radiogroup">
         ${[['chatgpt', 'ChatGPT'], ['claude', 'Claude']].map(([k, label]) => html`
-          <button key=${k} type="button" class=${`segmented__item${ai === k ? ' is-active' : ''}`} onClick=${() => pickAi(k)}>${label}</button>
+          <button key=${k} type="button" role="radio" aria-checked=${ai === k} class=${`segmented__item${ai === k ? ' is-active' : ''}`} onClick=${() => pickAi(k)}><i class="choice__dot"></i>${label}</button>
         `)}
       </div>
-      <div class="segmented segmented--sub" aria-label="話し方">
+      <div class="segmented segmented--sub" role="radiogroup" aria-label="話し方">
         ${STYLES.map((x) => html`
-          <button key=${x.key} type="button" class=${`segmented__item${style === x.key ? ' is-active' : ''}`} onClick=${() => { setStyle(x.key); writeStyle(x.key); }}>${x.label}</button>
+          <button key=${x.key} type="button" role="radio" aria-checked=${style === x.key} class=${`segmented__item${style === x.key ? ' is-active' : ''}`} onClick=${() => { setStyle(x.key); writeStyle(x.key); }}><i class="choice__dot"></i>${x.label}</button>
         `)}
       </div>
       <p class="jibun-hint">${style === 'deep' ? '仮説→出来事→反証を、10往復で一気に詰めます。' : '友だちと話す感じで。反応や見立てを返しながら、話の中で問いを突き詰めていきます。'}</p>
@@ -193,7 +189,7 @@ export function QuestionSheet({ q, data, onClose, onSave, onStart, onPaste, onOp
         ${q.status !== '今日' && !closed && html`<button class="jibun-btn jibun-btn--plain" onClick=${() => onSave(q, { ...edited(), status: '今日' }, '今日の問いにしました')}>今日はこれ</button>`}
       </div>
 
-      <details class="jibun-fold">
+      <${Fold} id="q.lens">
         <summary>見る角度(レンズ)${lens ? `: ${lens}` : ''}</summary>
         <div class="jibun-row">
           ${LENSES.map((l) => html`
@@ -201,9 +197,9 @@ export function QuestionSheet({ q, data, onClose, onSave, onStart, onPaste, onOp
           `)}
         </div>
         <p class="jibun-hint">選ばなくても大丈夫。✓ はもう見た角度です。</p>
-      </details>
+      <//>
 
-      <details class="jibun-fold">
+      <${Fold} id="q.info">
         <summary>一緒に渡す自分の情報(${rel.insights.length + rel.episodes.length}件)${isStale(now) ? ' ・現在地が古いかも' : ''}</summary>
         ${now.body.trim() ? html`
           <div class="jibun-log"><span class=${`jibun-meta${isStale(now) ? ' jibun-now__stale' : ''}`}>${GENZAICHI_LABEL[q.theme]} ・ ${ageLabel(now.updated_at)}</span><span class="jibun-now__body">${now.body.trim()}</span></div>
@@ -218,24 +214,24 @@ export function QuestionSheet({ q, data, onClose, onSave, onStart, onPaste, onOp
             setWords(null);
           }}>保存</button>
         </div>
-      </details>
+      <//>
 
       ${rel.questions.length > 0 && html`
-        <details class="jibun-fold">
+        <${Fold} id="q.links">
           <summary>つながる問い(${rel.questions.length})</summary>
           ${rel.questions.map((o) => html`
             <button key=${o.id} type="button" class="jibun-log jibun-log--btn" onClick=${() => onOpen(o)}>
               <span>${o.question}</span>${o.hypothesis && html`<span class="jibun-q__answer">→ ${o.hypothesis}</span>`}
             </button>
           `)}
-        </details>
+        <//>
       `}
 
       ${(talks.length > 0 || (q.hypo_log || []).length > 1) && html`
-        <details class="jibun-fold">
+        <${Fold} id="q.log">
           <summary>これまでの記録(${talks.length}回)</summary>
           <${History} q=${q} talks=${talks} stock=${stock} onAddQuestion=${onAddQuestion} />
-        </details>
+        <//>
       `}
 
       ${!closed && html`

@@ -1,10 +1,11 @@
 // 「じぶん」タブの画面で共通に使う部品
-import htm from 'htm';
-import React, { useEffect } from 'react';
-import { createPortal } from 'react-dom';
+import React from 'react';
+import { Modal } from './Modal.js';
+import { html } from './ui.js';
+import { getUi, setUi } from '../lib/uiState.js';
 import { THEMES, themeStyle, CERTAINTY } from '../lib/jibun.js';
 
-export const html = htm.bind(React.createElement);
+export { html };
 
 // テーマは、色の付いた名前のラベルで見分ける
 export function ThemeLabel({ theme }) {
@@ -14,16 +15,18 @@ export function ThemeLabel({ theme }) {
 export function ThemeChips({ value, onChange, withAll }) {
   const names = [...(withAll ? ['すべて'] : []), ...THEMES.map((t) => t.name)];
   return html`
-    <div class=${`jibun-chips${withAll ? '' : ' jibun-chips--wrap'}`}>
+    <div class=${`jibun-chips${withAll ? '' : ' jibun-chips--wrap'}`} role="radiogroup" aria-label="テーマ">
       ${names.map((n) => html`
         <button
           key=${n}
           type="button"
+          role="radio"
+          aria-checked=${value === n}
           class=${`jibun-chip${value === n ? ' is-active' : ''}`}
           style=${themeStyle(n)}
           onClick=${() => onChange(n)}
         >
-          ${n !== 'すべて' && html`<span class="jibun-dot"></span>`}${n}
+          ${!withAll && html`<i class="choice__dot"></i>`}${n !== 'すべて' && html`<span class="jibun-dot"></span>`}${n}
         </button>
       `)}
     </div>
@@ -36,21 +39,19 @@ export function Certainty({ value, label }) {
   return html`<span class="jibun-cert"><span class="jibun-conf">${'●'.repeat(value)}${'○'.repeat(3 - value)}</span>${label !== false && CERTAINTY[value]}</span>`;
 }
 
-// 画面のいちばん外側(body)に出すカード。「じぶん」画面の中に置くと、iPhoneでは下のタブの後ろに隠れることがある。
-// 本体だけがスクロールし、下の足は動かない
-export function Sheet({ label, title, onClose, foot, children }) {
-  useEffect(() => {
-    function onKey(e) { if (e.key === 'Escape') { e.stopImmediatePropagation(); onClose(); } }
-    document.addEventListener('keydown', onKey, true);
-    return () => document.removeEventListener('keydown', onKey, true);
-  }, []);
-  return createPortal(html`
-    <div class="overlay overlay--full" onClick=${(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div class="modal-card jibun-sheet jibun-sheet--fixed-foot" role="dialog" aria-label=${label || title}>
-        ${title && html`<div class="modal-card__title">${title}</div>`}
+// 本体だけがスクロールし、下の足は動かないカード。書きかけ(dirty)があれば閉じる前に聞く
+export function Sheet({ label, title, onClose, dirty, foot, children }) {
+  return html`
+    <${Modal} label=${label || title} title=${title} place="full" className="jibun-sheet jibun-sheet--fixed-foot" onClose=${onClose} dirty=${dirty}>
+      ${(close) => html`
         <div class="jibun-sheet__body">${children}</div>
-        <div class="jibun-sheet__foot jibun-row jibun-row--between">${foot}</div>
-      </div>
-    </div>
-  `, document.body);
+        <div class="jibun-sheet__foot jibun-row jibun-row--between">${typeof foot === 'function' ? foot(close) : foot}</div>
+      `}
+    <//>
+  `;
+}
+
+// 開け閉めを覚える折りたたみ
+export function Fold({ id, open, class: cls = 'jibun-fold', children }) {
+  return html`<details class=${cls} open=${getUi(`fold.${id}`, !!open)} onToggle=${(e) => { if (e.target === e.currentTarget && e.currentTarget.open !== getUi(`fold.${id}`, !!open)) setUi(`fold.${id}`, e.currentTarget.open); }}>${children}</details>`;
 }

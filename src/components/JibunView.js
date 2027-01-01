@@ -7,6 +7,7 @@ import {
 import { readScope, storyText } from './JibunStory.js';
 import { sessionPrompt, readSession, writeSession, relatedMemos } from '../lib/jibunSession.js';
 import { getAllNotes, getAllTags } from '../lib/db.js';
+import { useUi } from '../lib/uiState.js';
 import { html, ThemeChips } from './jibunParts.js';
 import { Questions, SessionBar } from './JibunQuestions.js';
 import { QuestionSheet, AddSheet } from './JibunQuestionSheet.js';
@@ -54,8 +55,8 @@ export function JibunView({ onToast, questionDraft, onQuestionDraftConsumed, key
   const [data, setData] = useState(readCache);
   const [offline, setOffline] = useState(false);
   const [status, setStatus] = useState('');
-  const [section, setSection] = useState('questions');
-  const [filter, setFilter] = useState('すべて');
+  const [section, setSection] = useUi('jibun.section', 'questions');
+  const [filter, setFilter] = useUi('jibun.theme', 'すべて');
   const [openId, setOpenId] = useState(null); // 開いている問い
   const [adding, setAdding] = useState(null); // { text } で足すカード
   const [importing, setImporting] = useState(null);

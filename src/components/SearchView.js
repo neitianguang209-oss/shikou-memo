@@ -1,233 +1,173 @@
-import htm from 'htm';
-import React, { useEffect, useRef, useState } from 'react';
-import * as db from '../lib/db.js';
-import { formatDateHeadingWithYear, formatTime } from '../lib/format.js';
+// 「探す」: 言葉・タグ・期間・どこからで絞り、タグ別か月別にのぞく。絞り込みは次に開いても残す
+import React, { useDeferredValue, useMemo, useRef, useState } from 'react';
+import { useUi } from '../lib/uiState.js';
+import { openFromMenu } from '../lib/nav.js';
+import { todayDateKey } from '../lib/format.js';
 import { tagColorVars } from '../lib/tagColors.js';
-import { sourceOf, SourceBadge, sourceText, SOURCE_KINDS } from '../lib/sources.js';
-import { LinkedText, NoteLink, findUrls, pressable } from './LinkedText.js';
-import { TagsView } from './TagsView.js';
+import { sourceOf, sourceText, SOURCE_KINDS } from '../lib/sources.js';
+import { addDays, byNew, byOld, groupBy, monthText } from '../lib/stats.js';
+import { MemoCard, normalize } from './MemoCard.js';
+import { Accordion } from './Accordion.js';
+import { Dropdown } from './Dropdown.js';
+import { RadioChips } from './Choice.js';
+import { Blank, Gate, html, ICON, useMemoData } from './ui.js';
 
-const html = htm.bind(React.createElement);
-const SNIPPET_LEAD = 18;   // 一致した所がこれより後ろにあるときは、手前を「…」で省いて見せる
-
+const PEEK = 3;
+const NONE = '__none__';
+const PERIODS = [
+  { key: '', label: 'すべて' },
+  { key: '7', label: '1週間' },
+  { key: '30', label: '1か月' },
+  { key: '90', label: '3か月' },
+  { key: '180', label: '半年' },
+  { key: 'year', label: '今年' },
+];
+const SORTS = [
+  { key: 'new', label: '新しい順' },
+  { key: 'old', label: '古い順' },
+  { key: 'long', label: '長い順' },
+];
 // 別のタブへ行って戻っても、さっきの検索語のまま開く
 let savedQuery = '';
-let savedKind = '';
 
-function normalize(s) {
-  return s.normalize('NFKC').toLowerCase();
+function sorter(sort) {
+  if (sort === 'old') return byOld;
+  if (sort === 'long') return (a, b) => b.body.length - a.body.length || byNew(a, b);
+  return byNew;
 }
 
-// 1文字ずつそろえた文字列と、そろえた後の位置 → 元の文字の位置の対応
-function indexBody(body) {
-  const chars = Array.from(body);
-  let norm = '';
-  const map = [];
-  chars.forEach((ch, i) => {
-    const n = normalize(ch);
-    norm += n;
-    for (let k = 0; k < n.length; k++) map.push(i);
-  });
-  return { chars, norm, map };
-}
+function Body({ query, setQuery }) {
+  const { notes, tags, openTag, openMonth, write } = useMemoData();
+  const [tagPick, setTag] = useUi('find.tag', '');
+  const [period, setPeriod] = useUi('find.period', '');
+  const [kind, setKind] = useUi('find.kind', '');
+  const [sort, setSort] = useUi('find.sort', 'new');
+  const [group, setGroup] = useUi('find.group', 'tag');
+  // 絞っていたタグが消えていたら、絞っていないことにする
+  const tag = tagPick === NONE || tags.some((t) => t.id === tagPick) ? tagPick : '';
+  const word = query.trim();
 
-// 一致した所(元の文字の位置で [start, end))をすべて返す
-function findRanges(index, normQuery) {
-  const ranges = [];
-  if (!normQuery) return ranges;
-  let from = 0;
-  while (from <= index.norm.length - normQuery.length) {
-    const at = index.norm.indexOf(normQuery, from);
-    if (at === -1) break;
-    const start = index.map[at];
-    const end = index.map[at + normQuery.length - 1] + 1;
-    ranges.push([start, end]);
-    from = at + normQuery.length;
-  }
-  return ranges;
-}
-
-function Snippet({ body, query }) {
-  const index = indexBody(body);
-  const ranges = findRanges(index, normalize(query));
-  if (ranges.length === 0) return html`<${LinkedText} text=${body} />`;
-  const cut = ranges[0][0] > SNIPPET_LEAD + 6 ? ranges[0][0] - SNIPPET_LEAD : 0;
-
-  // 1文字ごとに「どのURLの中か」「色を付けるか」を決め、同じもの同士をまとめて出す
-  const n = index.chars.length;
-  const urlOf = new Array(n).fill(-1);
-  const urls = findUrls(body);
-  if (urls.length > 0) {
-    let off = 0;
-    index.chars.forEach((ch, i) => {
-      const u = urls.findIndex((x) => off >= x.start && off < x.end);
-      urlOf[i] = u;
-      off += ch.length;
-    });
-  }
-  const marked = new Array(n).fill(false);
-  let last = 0;
-  ranges.forEach(([s, e]) => {
-    if (s < last) return;
-    for (let i = s; i < e; i++) marked[i] = true;
-    last = e;
-  });
-
-  const parts = [];
-  let i = cut;
-  while (i < n) {
-    const u = urlOf[i];
-    const pieces = [];
-    while (i < n && urlOf[i] === u) {
-      const m = marked[i];
-      let j = i;
-      while (j < n && urlOf[j] === u && marked[j] === m) j++;
-      const text = index.chars.slice(i, j).join('');
-      pieces.push(m ? html`<mark key=${i} class="search-highlight">${text}</mark>` : text);
-      i = j;
-    }
-    parts.push(u >= 0 ? html`<${NoteLink} key=${`u${i}`} href=${urls[u].url}>${pieces}<//>` : pieces);
-  }
-  return html`${cut > 0 ? '…' : ''}${parts}`;
-}
-
-// 「探す」タブ。検索欄に何も入れていないときはタグの一覧、打つと検索結果を出す
-export function SearchView({ onJumpToHome, startEditToken, onStartEditConsumed, dataVersion }) {
-  // 設定の「タグを管理」から来たときは、検索語を残さずタグの一覧を出す
-  if (startEditToken) savedQuery = '';
-  const [query, setQuery] = useState(savedQuery);
-  const [results, setResults] = useState([]);
-  // どこから(本・SNS…)で絞る。検索語が空でも、選べばその種類のメモを並べる
-  const [kind, setKind] = useState(startEditToken ? '' : savedKind);
-  const [kindCounts, setKindCounts] = useState({});
-  const [tags, setTags] = useState([]);
-  const inputRef = useRef(null);
-  const runId = useRef(0);
-
-  async function search(value, k = kind) {
-    const id = ++runId.current;
-    const trimmed = value.trim();
-    if (!trimmed && !k) {
-      setResults([]);
-      return;
-    }
-    const all = await db.getAllNotes();
-    if (id !== runId.current) return;   // 打ち続けているときは、最後の入力の結果だけ出す
-    const inKind = (n) => { const s = sourceOf(n); return !k || (s && s.kind === k); };
-    if (!trimmed) {
-      setResults(all.filter(inKind).sort((a, b) => (a.createdAt > b.createdAt ? -1 : 1)));
-      return;
-    }
-    const normQuery = normalize(trimmed).replace(/^[#＃]/, '');
-    if (!normQuery) { setResults([]); return; }
+  const list = useMemo(() => {
+    const today = todayDateKey();
+    const from = period === 'year' ? `${today.slice(0, 4)}-01-01` : period ? addDays(today, 1 - Number(period)) : '';
+    const q = normalize(word).replace(/^[#＃]/, '');
     // タグの名前に当たったら、そのタグのメモも出す(「#」を付けて打ってもよい)
-    const allTags = await db.getAllTags();
-    if (id !== runId.current) return;
-    const tagHits = new Set(allTags.filter((t) => normalize(t.name).includes(normQuery)).map((t) => t.id));
-    const matched = all
-      .filter((n) => inKind(n) && (normalize(n.body).includes(normQuery)
-        || (n.tagIds || []).some((t) => tagHits.has(t))
-        || normalize(sourceText(sourceOf(n))).includes(normQuery)))
-      .sort((a, b) => (a.createdAt > b.createdAt ? -1 : 1));
-    setResults(matched);
+    const tagHits = new Set(q ? tags.filter((t) => normalize(t.name).includes(q)).map((t) => t.id) : []);
+    return notes.filter((n) => {
+      const ids = n.tagIds || [];
+      if (tag && (tag === NONE ? ids.length : !ids.includes(tag))) return false;
+      if (from && n.dateKey < from) return false;
+      const src = sourceOf(n);
+      if (kind && !(src && src.kind === kind)) return false;
+      return !q || normalize(n.body).includes(q) || ids.some((t) => tagHits.has(t)) || normalize(sourceText(src)).includes(q);
+    }).sort(sorter(sort));
+  }, [notes, tags, word, tag, period, kind, sort]);
+
+  const tagOptions = useMemo(() => [
+    { key: '', label: 'すべて' },
+    ...tags.map((t) => ({ key: t.id, label: t.name, style: tagColorVars(t.colorKey), count: notes.filter((n) => (n.tagIds || []).includes(t.id)).length })),
+    { key: NONE, label: 'タグなし', count: notes.filter((n) => !(n.tagIds || []).length).length },
+  ], [notes, tags]);
+  const kindOptions = useMemo(() => {
+    const c = {};
+    for (const n of notes) { const s = sourceOf(n); if (s) c[s.kind] = (c[s.kind] || 0) + 1; }
+    return [{ key: '', label: 'すべて' }, ...SOURCE_KINDS.filter((k) => c[k.key] || k.key === kind).map((k) => ({ key: k.key, label: k.label, count: c[k.key] || 0 }))];
+  }, [notes, kind]);
+
+  const filters = [
+    word && { label: `「${word}」`, off: () => setQuery('') },
+    tag && { label: (tagOptions.find((o) => o.key === tag) || {}).label, off: () => setTag('') },
+    period && { label: (PERIODS.find((o) => o.key === period) || {}).label, off: () => setPeriod('') },
+    kind && { label: (kindOptions.find((o) => o.key === kind) || {}).label, off: () => setKind('') },
+  ].filter(Boolean);
+  const clear = () => { setQuery(''); setTag(''); setPeriod(''); setKind(''); };
+  const from = { ids: list.map((n) => n.id) };
+
+  let groups = [];
+  if (group === 'month') {
+    groups = [...groupBy(list, (n) => n.dateKey.slice(0, 7))].sort((a, b) => (sort === 'old' ? 1 : -1) * (a[0] < b[0] ? -1 : 1))
+      .map(([ym, l]) => ({ key: `month.${ym}`, name: monthText(ym, true), l, open: (e) => openMonth(ym, e.currentTarget) }));
+  } else {
+    groups = tags.filter((t) => !tag || t.id === tag).map((t) => ({
+      key: `tag.${t.id}`, name: t.name, style: tagColorVars(t.colorKey), l: list.filter((n) => (n.tagIds || []).includes(t.id)), open: (e) => openTag(t.id, e.currentTarget),
+    }));
+    if (!tag || tag === NONE) {
+      const l = list.filter((n) => !(n.tagIds || []).length);
+      if (l.length) groups.push({ key: 'tag.none', name: 'タグなし', l, open: (e) => openTag('', e.currentTarget) });
+    }
+    if (filters.length) groups = groups.filter((g) => g.l.length);
   }
 
-  // 開いたとき・クラウドから変更が届いたときは、今の検索語で探し直す
-  useEffect(() => {
-    db.getAllTags().then(setTags);
-    db.getAllNotes().then((all) => {
-      const c = {};
-      for (const n of all) { const s = sourceOf(n); if (s) c[s.kind] = (c[s.kind] || 0) + 1; }
-      setKindCounts(c);
-    }).catch(() => {});
-    if (query.trim() || kind) search(query);
-  }, [dataVersion]);
+  if (!notes.length) return html`<${Blank} text="まだメモがありません" action="書く" onAction=${() => write()} />`;
+  return html`
+    <div class="find__bar">
+      <div class="find__row">
+        <${Dropdown} label="タグ" options=${tagOptions} value=${tag} onChange=${setTag} />
+        <${Dropdown} label="期間" options=${PERIODS} value=${period} onChange=${setPeriod} />
+        ${kindOptions.length > 1 && html`<${Dropdown} label="どこから" options=${kindOptions} value=${kind} onChange=${setKind} />`}
+      </div>
+      <div class="find__sum">
+        <span role="status">${filters.length ? html`${notes.length}件中 <b>${list.length}件</b>` : html`<b>${notes.length}件</b>`}</span>
+        ${filters.length > 0 && html`<button type="button" class="find__clear" onClick=${clear}>すべて外す</button>`}
+        <${Dropdown} plain=${true} label="並び順" options=${SORTS} value=${sort} onChange=${setSort} />
+      </div>
+    </div>
+    <div class="page__body">
+      ${list.length === 0 ? html`
+        <div class="u-blank">
+          <p>この条件に合うメモはありません</p>
+          <p class="u-blank__sub">外すと出てくるかもしれません。</p>
+          <div class="u-row">${filters.map((f) => html`<button key=${f.label} type="button" class="u-btn u-btn--quiet" onClick=${f.off}>${f.label}を外す</button>`)}</div>
+        </div>
+      ` : word ? list.map((n) => html`<${MemoCard} key=${n.id} note=${n} query=${word} from=${from} showDate=${true} />`) : html`
+        <${RadioChips} label="まとめ方" options=${[{ key: 'tag', label: 'タグ別' }, { key: 'month', label: '月別' }]} value=${group} onChange=${setGroup} />
+        ${groups.map((g) => html`
+          <${Accordion}
+            key=${g.key}
+            id=${`find.${g.key}`}
+            title=${html`${group === 'tag' && html`<i class=${`tag-dot tag-dot--lg${g.style ? '' : ' tag-dot--muted'}`} style=${g.style || null}></i>`}${g.name}`}
+            aside=${`${g.l.length}件`}
+            sticky=${true}
+          >
+            ${() => html`
+              ${g.l.length === 0 && html`<p class="u-note">このタグのメモはまだありません。</p>`}
+              ${g.l.slice(0, PEEK).map((n) => html`<${MemoCard} key=${n.id} note=${n} from=${{ ids: g.l.map((x) => x.id) }} showDate=${true} />`)}
+              <button type="button" class="acc__all" onClick=${g.open}>${filters.length ? '絞らずに、この中をすべて見る' : g.l.length > PEEK ? `${g.l.length}件すべて見る` : 'この中を開く'}${ICON.right}</button>
+            `}
+          <//>
+        `)}
+        ${group === 'tag' && html`<button type="button" class="u-btn u-btn--quiet u-btn--wide" onClick=${() => openFromMenu({ type: 'tags' })}>タグを作る・直す</button>`}
+      `}
+    </div>
+  `;
+}
 
-  function handleInput(value) {
-    setQuery(value);
-    savedQuery = value;
-    search(value);
-  }
-
-  function pickKind(k) {
-    const next = kind === k ? '' : k;
-    setKind(next);
-    savedKind = next;
-    search(query, next);
-  }
-
-  function clear() {
-    handleInput('');
-    inputRef.current && inputRef.current.focus();
-  }
-
-  const trimmed = query.trim();
-  const kindLabel = kind ? (SOURCE_KINDS.find((x) => x.key === kind) || {}).label : '';
-  const usedKinds = SOURCE_KINDS.filter((k) => kindCounts[k.key] || k.key === kind);
-
-  const searchHeader = html`
-      <div class="view-header">
+export function SearchView() {
+  const [query, setQueryState] = useState(savedQuery);
+  const input = useRef(null);
+  const late = useDeferredValue(query);
+  function setQuery(v) { savedQuery = v; setQueryState(v); }
+  return html`
+    <div class="page page--find">
+      <header class="page__head page__head--search">
         <div class="search-box">
-          <svg class="search-box__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="7" />
-            <line x1="21" y1="21" x2="16.2" y2="16.2" />
-          </svg>
+          <svg class="search-box__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.2" y2="16.2" /></svg>
           <input
-            ref=${inputRef}
+            ref=${input}
             class="search-input"
             type="search"
             enterkeyhint="search"
             autocomplete="off"
             value=${query}
-            placeholder="言葉・タグ・どこから(人や本の名前)で探す"
+            placeholder="言葉・タグ・人や本の名前"
             aria-label="検索"
-            onInput=${(e) => handleInput(e.target.value)}
+            onInput=${(e) => setQuery(e.target.value)}
             onKeyDown=${(e) => { if (e.key === 'Enter') e.target.blur(); }}
           />
-          ${query && html`
-            <button class="search-box__clear" onClick=${clear} aria-label="検索語を消す">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="8" y1="8" x2="16" y2="16" /><line x1="16" y1="8" x2="8" y2="16" /></svg>
-            </button>
-          `}
+          ${query && html`<button type="button" class="search-box__clear" onClick=${() => { setQuery(''); input.current && input.current.focus(); }} aria-label="検索語を消す">${ICON.close}</button>`}
         </div>
-        ${usedKinds.length > 0 && html`
-          <div class="src-filter" role="group" aria-label="どこからで絞る">
-            <span class="src-filter__label">どこから</span>
-            ${usedKinds.map((k) => html`
-              <button key=${k.key} type="button" class=${`src-pick__kind src-mark--${k.key}${kind === k.key ? ' is-on' : ''}`} aria-pressed=${kind === k.key} onClick=${() => pickKind(k.key)}>
-                ${k.icon}<span>${k.label}</span><small>${kindCounts[k.key] || 0}</small>
-              </button>
-            `)}
-          </div>
-        `}
-      </div>
+      </header>
+      <${Gate}><${Body} query=${late} setQuery=${setQuery} /><//>
+    </div>
   `;
-  const searchResults = (trimmed || kind) ? html`
-      <div class="search-results">
-        ${results.length === 0 && html`<div class="view-placeholder">${trimmed ? `「${trimmed}」を含む` : ''}${kindLabel ? `${kindLabel}からの` : ''}メモはありません</div>`}
-        ${results.length > 0 && html`<div class="search-count">${kindLabel ? `${kindLabel}から・` : ''}${results.length}件</div>`}
-        ${results.map((n) => {
-          const noteTags = (n.tagIds || []).map((id) => tags.find((t) => t.id === id)).filter(Boolean);
-          return html`
-            <div key=${n.id} class="search-result" ...${pressable(() => onJumpToHome(n.dateKey, n.id))}>
-              <div class="search-result__meta">
-                <span>${formatDateHeadingWithYear(n.dateKey)} ${formatTime(n.createdAt)}</span>
-                ${sourceOf(n) && html`<${SourceBadge} src=${sourceOf(n)} compact=${true} />`}
-                ${noteTags.map((t) => html`<span key=${t.id} class="tag-chip tag-chip--mini" style=${tagColorVars(t.colorKey)}>#${t.name}</span>`)}
-              </div>
-              <div class="search-result__body">${trimmed ? html`<${Snippet} body=${n.body} query=${trimmed} />` : html`<${LinkedText} text=${n.body} />`}</div>
-            </div>
-          `;
-        })}
-      </div>
-  ` : null;
-
-  return html`<${TagsView}
-    header=${searchHeader}
-    results=${searchResults}
-    onJumpToHome=${onJumpToHome}
-    startEditToken=${startEditToken}
-    onStartEditConsumed=${onStartEditConsumed}
-    dataVersion=${dataVersion}
-  />`;
 }

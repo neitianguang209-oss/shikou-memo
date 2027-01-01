@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { profileOf, gapsOf, GAP_QUESTIONS, SHUKATSU_MODES, THEMES, profileFor, daysSince, STALE_DAYS } from '../lib/jibun.js';
 import { GENZAICHI_LABEL, GENZAICHI_HINT } from '../lib/jibunSession.js';
-import { html, ThemeLabel, Certainty } from './jibunParts.js';
+import { html, ThemeLabel, Certainty, Fold } from './jibunParts.js';
 import { Story } from './JibunStory.js';
 
 // 「いつ更新したか」の短い言い方
@@ -51,11 +51,11 @@ function GenzaichiList({ data, theme, onSave }) {
   const list = THEMES.map((t) => profileFor(data, t.name)).filter((p) => !theme || p.theme === theme);
   const stale = list.filter(isStale).length;
   return html`
-    <details class="jibun-fold" open=${!!theme || stale > 0}>
+    <${Fold} id="p.now" open=${!!theme || stale > 0}>
       <summary>わたしの現在地${stale ? `(${stale}つ見直し時)` : ''}</summary>
       <p class="jibun-hint">AIに話しかけるとき、問いのテーマの分だけ指示文に入ります。節目で直してね。</p>
       ${list.map((p) => html`<${Genzaichi} key=${p.theme + (p.updated_at || '')} p=${p} onSave=${onSave} />`)}
-    </details>
+    <//>
   `;
 }
 
@@ -88,24 +88,24 @@ export function Profile({ data, filter, onAddGap, onShukatsu, onCopy, onSaveProf
     ${groups.length === 0 ? html`<div class="jibun-empty">まだ気づきがありません。<br />問いについて話すと、ここに「じぶん像」ができていきます。</div>`
       : theme ? groups.map((g) => html`<${Group} key=${g.title} g=${g} />`)
       : html`
-        <details class="jibun-fold">
+        <${Fold} id="p.kinds">
           <summary>材料: 気づきを種類ごとに見る(${count})</summary>
           ${groups.map((g) => html`<${Group} key=${g.title} g=${g} />`)}
           <div class="jibun-row"><button class="jibun-btn jibun-btn--plain" onClick=${onCopy}>じぶん像(キャリア)をコピー</button></div>
-        </details>
+        <//>
       `}
     ${theme === 'キャリア' && html`
-      <details class="jibun-fold">
+      <${Fold} id="p.shukatsu">
         <summary>就活に使う</summary>
         <p class="jibun-hint">キャリアの考えだけを渡します(恋愛・人生観は入れません)。</p>
         <div class="jibun-row">
           ${SHUKATSU_MODES.map((m) => html`<button key=${m.key} class="jibun-btn jibun-btn--ghost" onClick=${() => onShukatsu(m.key)}>${m.label}</button>`)}
           <button class="jibun-btn jibun-btn--plain" onClick=${onCopy}>じぶん像をコピー</button>
         </div>
-      </details>
+      <//>
     `}
     ${gaps.length > 0 && html`
-      <details class="jibun-fold">
+      <${Fold} id="p.gaps">
         <summary>まだ薄いところ(${gaps.length})</summary>
         ${gaps.map((k) => {
           const qText = GAP_QUESTIONS[k];
@@ -117,7 +117,7 @@ export function Profile({ data, filter, onAddGap, onShukatsu, onCopy, onSaveProf
             </div>
           `;
         })}
-      </details>
+      <//>
     `}
   `;
 }

@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { themeStyle, shortDate } from '../lib/jibun.js';
 import { monthReview, inventoryList, shaky, thisMonth, addMonth, monthLabel, isActive } from '../lib/jibunSession.js';
-import { html, ThemeLabel, Certainty } from './jibunParts.js';
+import { html, ThemeLabel, Certainty, Fold } from './jibunParts.js';
 
 function ChangeCard({ c, onOpen }) {
   return html`
@@ -122,11 +122,11 @@ export function Review({ data, inFilter, filter, onOpen, onSave, onReview, onPas
     ${cards.length > 0 && html`<div class="jibun-section">問いごとの変化</div>`}
     ${cards.map((c) => html`<${ChangeCard} key=${c.q.id} c=${c} onOpen=${onOpen} />`)}
     ${(changed.length > 0 || fresh.length > 0) && html`
-      <details class="jibun-fold jibun-fold--card" open=${cards.length === 0}>
+      <${Fold} id="r.months" class="jibun-fold jibun-fold--card" open=${cards.length === 0}>
         <summary>問いの外で増えた・変わった考え(${changed.length + fresh.length})</summary>
         ${changed.map((c) => html`<div key=${c.old.id} class="jibun-ins"><span class="jibun-ins__old">${c.old.statement}</span><span class="jibun-ins__arrow">→</span>${c.next ? c.next.statement : '(新しい考え)'}</div>`)}
         ${fresh.map((i) => html`<div key=${i.id} class="jibun-ins"><${ThemeLabel} theme=${i.theme} />${i.statement}</div>`)}
-      </details>
+      <//>
     `}
     ${!cards.length && !changed.length && !fresh.length && html`<div class="jibun-empty">この月は、まだ変化がありません。</div>`}
     ${ym === now && html`
@@ -134,12 +134,12 @@ export function Review({ data, inFilter, filter, onOpen, onSave, onReview, onPas
       <${NextMonth} data=${data} onOpen=${onOpen} onSave=${onSave} />
     `}
     ${report && html`
-      <details class="jibun-fold">
+      <${Fold} id="r.b">
         <summary>週の変化レポート(${shortDate(report.period_start)}〜${shortDate(report.period_end)})</summary>
         <div class="jibun-card jibun-report">${report.body}</div>
-      </details>
+      <//>
     `}
-    <details class="jibun-fold">
+    <${Fold} id="r.log">
       <summary>話した記録を日付順で見る(${talks.length})</summary>
       ${talks.map((t) => html`
         <details key=${t.id} class="jibun-pasttalk">
@@ -150,7 +150,7 @@ export function Review({ data, inFilter, filter, onOpen, onSave, onReview, onPas
           ${t.counter && html`<p class="jibun-hint">反証・違和感: ${t.counter}</p>`}
         </details>
       `)}
-    </details>
+    <//>
     <button class="jibun-import-link" onClick=${() => onPaste()}>話した内容を貼る</button>
   `;
 }

@@ -1,4 +1,3 @@
-import htm from 'htm';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as db from '../lib/db.js';
 import { formatDateHeading, formatTime, todayDateKey, uuid } from '../lib/format.js';
@@ -6,9 +5,12 @@ import { tagColorVars } from '../lib/tagColors.js';
 import { TagEditorModal } from './TagEditorModal.js';
 import { ActionSheet } from './ActionSheet.js';
 import { SourcePicker } from './SourcePicker.js';
+import { useLayer } from '../lib/nav.js';
+import { Accordion } from './Accordion.js';
+import { RadioChips, CheckChips } from './Choice.js';
+import { html } from './ui.js';
 import { sourceOf, packSource, rememberName } from '../lib/sources.js';
 
-const html = htm.bind(React.createElement);
 // 入力欄の中身と「送信」の見た目がずれていないか、念のため見直す間隔
 const RECHECK_MS = 400;
 // 手が止まってから書きかけを覚えるまでの間
@@ -70,7 +72,7 @@ const SEND_ICON = html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor
 export function InputSheet({
   mode, dateKey, altDateKey, note, allTags, tagsLoading, onClose, onSaved, onTagsChanged,
   initialBody, initialTagIds, sourceLabel, notice, onDiscard, onUnsent,
-  submitLabel, noteExtra,
+  submitLabel, noteExtra, placeholder,
 }) {
   const startBody = mode === 'edit' ? note.body : (initialBody || '');
   const startTagIds = mode === 'edit' ? [...(note.tagIds || [])] : [...(initialTagIds || [])];
@@ -189,14 +191,7 @@ export function InputSheet({
     onClose();
   }
 
-  useEffect(() => {
-    function onKey(e) {
-      if (e.key !== 'Escape' || showTagCreator || confirmClose) return;
-      requestClose();
-    }
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  });
+  useLayer(requestClose);
 
   function toggleTag(id) {
     // 本文に「#タグ名」と書いて付いているタグは、本文からその印を外して外す
@@ -212,6 +207,15 @@ export function InputSheet({
       return;
     }
     setSelectedTagIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  // 種類 = 1つ目のタグ。選び直すと前の種類は外れ、同じものをもう一度押すと外れる
+  function pickKind(id) {
+    const list = [...selectedTagIds, ...mentioned.filter((x) => !selectedTagIds.includes(x))];
+    const first = list[0];
+    if (first && mentioned.includes(first) && first !== id) toggleTag(first);
+    if (!id) { if (first) toggleTag(first); return; }
+    setSelectedTagIds([id, ...list.slice(1).filter((x) => x !== id && !mentioned.includes(x))]);
   }
 
   async function handleSend() {
@@ -289,7 +293,10 @@ export function InputSheet({
   const dateLabel = isTodayTarget ? `今日 ${timeLabel}` : `${formatDateHeading(targetDate)} ${timeLabel}`;
   // 本文の「#タグ名」で付くタグ(送るときに本文から外す)
   const mentioned = tagMentions(body, allTags).ids;
-  const isOn = (id) => selectedTagIds.includes(id) || mentioned.includes(id);
+  const onIds = [...selectedTagIds, ...mentioned.filter((id) => !selectedTagIds.includes(id))].filter((id) => allTags.some((t) => t.id === id));
+  const kindId = onIds[0] || null;
+  const moreIds = onIds.slice(1);
+  const tagOption = (t) => ({ key: t.id, label: t.name, style: tagColorVars(t.colorKey) });
   const canSend = !!pullTagMentions(body, allTags).text.trim();
   const showAlt = mode === 'create' && altDateKey && altDateKey !== targetDate;
   const showBackToToday = mode === 'create' && !isTodayTarget;
@@ -350,32 +357,23 @@ export function InputSheet({
             onKeyUp=${syncBody}
             onBlur=${syncBody}
             onKeyDown=${handleKeyDown}
-            placeholder=${mode === 'create' ? 'いま考えていること（#タグ名 でタグも付く）' : ''}
+            placeholder=${placeholder || mode === 'create' ? placeholder || 'いま考えていること（#タグ名 でタグも付く）' : ''}
           ></textarea>
           ${error && html`<div class="input-sheet__error" role="alert">${error}</div>`}
+          ${allTags.length === 0 && tagsLoading ? html`<span class="input-sheet__tags-loading">タグを読み込んでいます…</span>` : html`
+            <div class="sheet-part">
+              <div class="sheet-part__name">種類<small>1つ選ぶ。もう一度押すと外れます</small></div>
+              ${allTags.length > 0 && html`<${RadioChips} label="種類" options=${allTags.map(tagOption)} value=${kindId} onChange=${pickKind} canClear=${true} />`}
+              ${allTags.length === 0 && html`<button type="button" class="choice__new" onClick=${() => setShowTagCreator(true)}>＋ タグを作る</button>`}
+            </div>
+            ${allTags.length > 0 && html`
+              <${Accordion} id=${mode === 'edit' && moreIds.length ? 'moretags.used' : 'moretags'} title="ほかのタグも付ける" aside=${moreIds.length ? `${moreIds.length}個` : null} open=${mode === 'edit' && moreIds.length > 0} plain=${true}>
+                <${CheckChips} label="ほかのタグ" options=${allTags.filter((t) => t.id !== kindId).map(tagOption)} values=${moreIds} onToggle=${toggleTag} />
+                <button type="button" class="choice__new" onClick=${() => setShowTagCreator(true)}>＋ 新しいタグ</button>
+              <//>
+            `}
+          `}
           <${SourcePicker} value=${source} onChange=${setSource} />
-          <div class="input-sheet__tagbar" role="group" aria-label="タグ">
-            ${allTags.length === 0 && tagsLoading
-              ? html`<span class="input-sheet__tags-loading">タグを読み込んでいます…</span>`
-              : html`
-                  ${allTags.map(
-                    (t) => html`
-                      <button
-                        key=${t.id}
-                        class=${`tag-chip${isOn(t.id) ? '' : ' tag-chip--outline'}`}
-                        style=${tagColorVars(t.colorKey)}
-                        aria-pressed=${isOn(t.id)}
-                        onClick=${() => toggleTag(t.id)}
-                      >
-                        #${t.name}
-                      </button>
-                    `
-                  )}
-                  <button class="tag-chip tag-chip--new" onClick=${() => setShowTagCreator(true)}>
-                    ＋ ${allTags.length === 0 ? 'タグを作る' : '新しいタグ'}
-                  </button>
-                `}
-          </div>
         </div>
       </div>
       ${showTagCreator && html`

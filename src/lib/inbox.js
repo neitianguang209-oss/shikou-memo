@@ -72,7 +72,7 @@ export function takeLinkedDraft() {
   const hash = window.location.hash || '';
   if (!hash.startsWith(LINK_PREFIX)) return null;
   try {
-    history.replaceState(null, '', window.location.pathname + window.location.search);
+    history.replaceState(history.state, '', window.location.pathname + window.location.search);
   } catch (e) {
     window.location.hash = '';
   }

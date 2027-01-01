@@ -4,9 +4,13 @@ import htm from 'htm';
 import { App } from './App.js';
 import { startSync } from './lib/sync.js';
 import { startViewportVars } from './lib/viewport.js';
+import { startNav } from './lib/nav.js';
+import { startMotion } from './lib/motion.js';
 import { applyAccent, readAccent } from './lib/prefs.js';
 
 startViewportVars();
+startNav();
+startMotion();
 applyAccent(readAccent());
 
 const html = htm.bind(React.createElement);
