@@ -1,0 +1,28 @@
+name: iPhone確認
+on: { push: { branches: [ios-check] } }
+permissions: { contents: write }
+concurrency: { group: ios-check, cancel-in-progress: true }
+jobs:
+  check:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: 流す
+        run: |
+          python3 _fx/server.py . 5601 > /dev/null 2>&1 &
+          sudo safaridriver --enable
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          xcrun simctl list devices available > devices.txt
+          UD=$(grep -E "^ +iPhone" devices.txt | grep -vE "Max|Plus" | tail -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot $UD; xcrun simctl bootstatus $UD -b > /dev/null; open -a Simulator; sleep 15
+          safaridriver -p 4555 &
+          sleep 3; python3 _fx/ios.py $UD 2>&1 | tee run.txt
+      - name: 置く
+        if: ${{ always() }}
+        run: |
+          mkdir -p out; cp devices.txt run.txt out/ || true
+          cd out && for f in *.png; do sips -Z 1100 "$f" > /dev/null || true; done
+          git init -q -b ios-result && git add -A && git -c user.name=github-actions -c user.email=github-actions@github.com commit -qm "結果 ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" ios-result
