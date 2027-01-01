@@ -46,7 +46,7 @@ button, .memo, .note-bubble, .tl-card, .diary-row { touch-action: manipulation; 
 .page__stack { display: contents; }
 
 /* 読み込み中の枠。形は表示後の部品と同じ */
-.g { display: inline-block; max-width: 100%; border-radius: 6px; background: #E9E8E5; font-style: normal; line-height: 1.15; vertical-align: baseline; }
+.g { display: inline-block; max-width: 100%; border-radius: 6px; background: #E9E8E5; font-style: normal; color: transparent; line-height: 1.15; vertical-align: baseline; }
 .ghost, .ghost * { cursor: default; pointer-events: none; -webkit-user-select: none; user-select: none; }
 .ghost .memo { overflow: hidden; }
 .ghost__btn { background: #E9E8E5; border-color: transparent; }
