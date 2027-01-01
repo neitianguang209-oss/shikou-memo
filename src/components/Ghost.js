@@ -165,9 +165,9 @@ export function GhostHome({ variant, dateKey }) {
   const lines = (h) => Array.from({ length: Math.max(1, Math.floor((h - 18) / 27)) }, (_, i) => html`<div key=${i}><${T} w="92%" /></div>`);
   if (!list.length) return html`<${Box} cls="home__empty"><div><${T} w="13em" /></div><span class="home__empty-write ghost__btn"></span><//>`;
   const items = list.map(([h, sh, sw], i) => {
-    if (variant === 'timeline') return html`<div key=${i} class="tl-row" style=${{ height: `${h}px` }}><div class="tl-time"><${T} w="2.4em" /></div><div class="tl-rail"><span class="tl-dot"></span></div><div class="tl-main"><div class="tl-card" style=${{ height: `${sh}px` }}><div class="note-text">${lines(sh)}</div></div></div></div>`;
-    if (variant === 'diary') return html`<div key=${i} class="diary-row" style=${{ height: `${h}px` }}><div class="diary-meta"><${T} w="2.4em" /></div><div class="note-text">${lines(h - 34)}</div></div>`;
-    return html`<div key=${i} class="note-row" style=${{ height: `${h}px` }}><span class="note-time"><${T} w="2.4em" /></span><div class="note-bubble-col"><div class="note-bubble" style=${{ height: `${sh}px`, width: `${sw}px` }}><div class="note-text">${lines(sh)}</div></div></div></div>`;
+    if (variant === 'timeline') return html`<div key=${i} class="tl-row" style=${{ height: `${h}px` }}><div class="tl-time"><i class="g" aria-hidden="true">00:00</i></div><div class="tl-rail"><span class="tl-dot"></span></div><div class="tl-main"><div class="tl-card" style=${{ height: `${sh}px` }}><div class="note-text">${lines(sh)}</div></div></div></div>`;
+    if (variant === 'diary') return html`<div key=${i} class="diary-row" style=${{ height: `${h}px` }}><div class="diary-meta"><i class="g" aria-hidden="true">00:00</i></div><div class="note-text">${lines(h - 34)}</div></div>`;
+    return html`<div key=${i} class="note-row" style=${{ height: `${h}px` }}><span class="note-time"><i class="g" aria-hidden="true">00:00</i></span><div class="note-bubble-col"><div class="note-bubble" style=${{ height: `${sh}px`, width: `${sw}px` }}><div class="note-text">${lines(sh)}</div></div></div></div>`;
   });
   return html`<${Box} cls=${variant === 'timeline' ? 'tl-list' : variant === 'diary' ? 'diary-paper' : ''}>${items}<//>`;
 }
